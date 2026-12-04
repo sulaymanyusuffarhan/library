@@ -61,6 +61,24 @@ def test_detail_page_payload(client, db):
     assert isinstance(body["related"], list)
 
 
+def test_detail_page_includes_contributors(client, db):
+    """Regression: detail serialisation must not 500 when an item has contributors."""
+    from app.models import ContentItem, Contributor, ContentContributor
+
+    create_published_item(db, slug="with-contribs", title="Contrib Sample", category="tv_series")
+    item = db.query(ContentItem).filter_by(slug="with-contribs").one()
+    contrib = Contributor(name="Fixture Presenter (synthetic)", role_type="presenter")
+    db.add(contrib)
+    db.commit()
+    db.add(ContentContributor(content_id=item.id, contributor_id=contrib.id, credit="Host", role_type="presenter"))
+    db.commit()
+
+    r = client.get("/api/v1/catalog/items/with-contribs")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["contributors"] == [{"name": "Fixture Presenter (synthetic)", "role_type": "presenter", "credit": "Host"}]
+
+
 def test_premium_item_access_reflects_subscription(client, db, viewer_headers):
     _seed_catalog(db)
     r = client.get("/api/v1/catalog/items/series-dar", headers=viewer_headers)

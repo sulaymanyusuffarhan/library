@@ -52,8 +52,8 @@ def content_detail(db: Session, item: ContentItem, *, user_id: int | None, lang:
     rights = entitlements.get_rights(db, item.id)
     collection = db.get(Collection, item.collection_id) if item.collection_id else None
     contributors = db.execute(
-        select(ContentContributor, Contributor)
-        .join(Contributor, Contributor.id == ContentContributor.contributor_id)
+        select(Contributor.name, ContentContributor.role_type, ContentContributor.credit)
+        .join(ContentContributor, Contributor.id == ContentContributor.contributor_id)
         .where(ContentContributor.content_id == item.id)
     ).all()
     subtitles = db.execute(select(Subtitle).where(Subtitle.content_id == item.id)).scalars().all()
@@ -82,7 +82,7 @@ def content_detail(db: Session, item: ContentItem, *, user_id: int | None, lang:
         "status": item.status if _is_staff_viewer(db, user_id) else "published",
         "collection": {"code": collection.code, "name": collection.name,
                        "historical_period": collection.historical_period} if collection else None,
-        "contributors": [{"name": c.Contributor.name, "role_type": c.role_type, "credit": c.credit}
+        "contributors": [{"name": c.name, "role_type": c.role_type, "credit": c.credit}
                          for c in contributors],
         "subtitles": [{"language_code": s.language_code, "label": s.label, "kind": s.kind} for s in subtitles],
         "seasons": [{"season_number": s.season_number, "title": s.title,
