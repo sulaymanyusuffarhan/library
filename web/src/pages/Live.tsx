@@ -1,5 +1,6 @@
 import React from "react";
 import { useParams } from "react-router-dom";
+import Icon from "../Icon";
 import { api, Channel, isAuthenticated } from "../api";
 import { Loading, useFetch } from "../components";
 import { useLang } from "../i18n";
@@ -92,7 +93,7 @@ export default function Live() {
         {channels.map((c) => (
           <div key={c.id} className="channel-card" style={c.id === active?.id ? { borderColor: "rgba(232,179,60,0.6)" } : undefined}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span className="channel-name">{c.kind === "radio" ? "📻 " : "📺 "}{c.name}</span>
+              <span className="channel-name" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Icon name={c.kind === "radio" ? "radio" : "live_tv"} size={20} /> {c.name}</span>
               <span className={`chip ${c.stream_status === "online" ? "chip-ok" : c.stream_status === "error" ? "chip-danger" : ""}`}>
                 <span className={`dot ${c.stream_status === "online" ? "dot-ok" : c.stream_status === "error" ? "dot-err" : "dot-off"}`} />
                 {t(c.stream_status as any)}
@@ -110,7 +111,7 @@ export default function Live() {
             <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
               <button className="btn btn-sm btn-primary" disabled={c.stream_status !== "online"}
                 onClick={() => togglePlay(c)}>
-                {playingId === c.id ? "■ Stop" : c.kind === "radio" ? `▶ ${t("listen")}` : `▶ ${t("watch")}`}
+                {playingId === c.id ? <><Icon name="stop_circle" size={17} /> Stop</> : c.kind === "radio" ? <><Icon name="play_arrow" size={17} filled /> {t("listen")}</> : <><Icon name="play_arrow" size={17} filled /> {t("watch")}</>}
               </button>
               <button className="btn btn-sm btn-ghost" onClick={() => setSelected(c.id)}>{t("schedule")}</button>
             </div>

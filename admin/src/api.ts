@@ -74,6 +74,34 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true)
   return res.json() as Promise<T>;
 }
 
+async function upload<T>(path: string, form: FormData, retry = true): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+  // NOTE: no Content-Type header — the browser sets the multipart boundary.
+  const res = await fetch(`${API}${path}`, { method: "POST", headers, body: form });
+  if (res.status === 401 && retry && refreshToken) {
+    if (await tryRefresh()) return upload<T>(path, form, false);
+  }
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      if (body?.error?.message) message = body.error.message;
+      else if (typeof body?.detail === "string") message = body.detail;
+    } catch { /* ignore */ }
+    throw new ApiError(res.status, message);
+  }
+  return res.json() as Promise<T>;
+}
+
+/** Fetch an authed binary resource (staff artwork preview) as an object URL. */
+export async function fetchAuthedObjectUrl(path: string): Promise<string> {
+  const res = await fetch(`${API}${path}`, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
@@ -81,6 +109,7 @@ export const api = {
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  upload,
 };
 
 export function hasPerm(me: Me | null, codename: string): boolean {

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import Icon from "../Icon";
 import { api } from "../api";
 import { Loading, useFetch } from "../components";
 import { localizedTitle, useLang } from "../i18n";
@@ -57,7 +58,7 @@ export default function Watch() {
       <div className="player-frame">
         {tokenError ? (
           <>
-            <div style={{ fontSize: 40 }}>🔒</div>
+            <Icon name="lock" size={44} />
             <div className="player-note">{tokenError}</div>
             <Link className="btn btn-primary btn-sm" to="/premium">{t("subscribe")}</Link>
           </>
@@ -65,11 +66,11 @@ export default function Watch() {
           <video controls poster="" src={tokenData.playlist_url} />
         ) : tokenData ? (
           <>
-            <div style={{ fontSize: 40 }}>📡</div>
+            <Icon name="signal_disconnected" size={44} />
             <div className="player-note">{t("playError")}</div>
           </>
         ) : (
-          <div style={{ fontSize: 40 }}>⏳</div>
+          <Icon name="hourglass_top" size={44} />
         )}
       </div>
 

@@ -255,3 +255,24 @@ def serve_public(asset_id: int, token: str = "", db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="File unavailable.")
     media_type = a.mime or mimetypes.guess_type(a.filename)[0] or "application/octet-stream"
     return FileResponse(path, media_type=media_type, filename=a.filename or None)
+
+
+# ---------------------------------------------------------------- staff artwork preview
+@router.get("/admin/preview/{asset_id}")
+def preview_artwork(asset_id: int, db: Session = Depends(get_db),
+                    _u: User = Depends(require_permission("asset.view"))):
+    """Staff-only artwork preview for the catalogue editor.
+
+    Lets reviewers see poster/backdrop images while a title is still in draft or
+    review — the public route stays gated. Images only; masters are never served.
+    Served with ``Cache-Control: private`` for short-lived editor sessions.
+    """
+    a = db.get(MediaAsset, asset_id)
+    if a is None or a.kind != "image":
+        raise HTTPException(status_code=404, detail="Not found.")
+    try:
+        path = get_storage().open_local(a.storage_class, a.object_key)
+    except StorageError:
+        raise HTTPException(status_code=404, detail="File unavailable.")
+    media_type = a.mime or mimetypes.guess_type(a.filename)[0] or "application/octet-stream"
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "private, max-age=60"})

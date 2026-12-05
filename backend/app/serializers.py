@@ -39,6 +39,8 @@ def content_brief(db: Session, item: ContentItem, *, user_id: int | None = None,
         "is_featured": item.is_featured,
         "poster_url": asset_url(item.poster_asset_id),
         "backdrop_url": asset_url(item.backdrop_asset_id),
+        "poster_asset_id": item.poster_asset_id,
+        "backdrop_asset_id": item.backdrop_asset_id,
         "published_at": _iso(item.published_at),
     }
     if with_access:

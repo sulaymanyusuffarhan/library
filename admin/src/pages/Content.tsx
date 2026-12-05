@@ -1,9 +1,12 @@
 import React from "react";
-import { api, Me, hasPerm } from "../api";
+import { Link, useNavigate } from "react-router-dom";
+import { api, Me, hasPerm, fetchAuthedObjectUrl } from "../api";
+import Icon from "../Icon";
 
 interface Item {
   id: number; slug: string; title: string; title_sw?: string | null; category: string;
   year?: number | null; access_type: string; status: string; is_tbc_original: boolean;
+  poster_url?: string | null; poster_asset_id?: number | null;
 }
 interface ListResp { items: Item[]; total: number; page: number; pages: number }
 interface RightsView { status: string; owner?: string; territory?: string; publicly_permitted?: boolean; note?: string }
@@ -37,6 +40,26 @@ const NEXT_ACTIONS: Record<string, Array<{ action: string; label: string; perm: 
   unpublished: [{ action: "submit", label: "Re-submit", perm: "content.edit" }],
 };
 
+function Thumb({ assetId }: { assetId?: number | null }) {
+  const [url, setUrl] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(!assetId);
+  React.useEffect(() => {
+    let objectUrl: string | null = null;
+    setFailed(!assetId);
+    setUrl(null);
+    if (assetId) {
+      fetchAuthedObjectUrl(`/media/admin/preview/${assetId}`)
+        .then((u) => { objectUrl = u; setUrl(u); })
+        .catch(() => setFailed(true));
+    }
+    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [assetId]);
+  if (failed || !url) {
+    return <div className="row-thumb-fallback" aria-hidden><Icon name="movie" size={20} /></div>;
+  }
+  return <img className="row-thumb" src={url} alt="" loading="lazy" onError={() => setFailed(true)} />;
+}
+
 export default function Content({ me }: { me: Me }) {
   const [data, setData] = React.useState<ListResp | null>(null);
   const [statusFilter, setStatusFilter] = React.useState("");
@@ -46,6 +69,7 @@ export default function Content({ me }: { me: Me }) {
   const [busyId, setBusyId] = React.useState<number | null>(null);
   const [rightsFor, setRightsFor] = React.useState<Item | null>(null);
 
+  const navigate = useNavigate();
   const load = React.useCallback(() => {
     const params = new URLSearchParams({ page: String(page), page_size: "20" });
     if (statusFilter) params.set("status_filter", statusFilter);
@@ -71,7 +95,14 @@ export default function Content({ me }: { me: Me }) {
 
   return (
     <>
-      <h1 className="page-title">Content &amp; Archive</h1>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <h1 className="page-title" style={{ marginBottom: 4 }}><Icon name="movie" /> Content &amp; Archive</h1>
+        {hasPerm(me, "content.create") && (
+          <button className="btn btn-primary" onClick={() => navigate("/content/new")}>
+            <Icon name="add" size={19} /> New title
+          </button>
+        )}
+      </div>
       <p className="page-sub">
         Publication workflow: draft → metadata review → rights review → technical review → approval → publication.
         Publishing is blocked server-side unless rights are cleared.
@@ -95,15 +126,20 @@ export default function Content({ me }: { me: Me }) {
       <div className="panel" style={{ padding: 0, overflowX: "auto" }}>
         <table>
           <thead>
-            <tr><th>Item</th><th>Category</th><th>Year</th><th>Access</th><th>Status</th><th>Rights</th><th>Workflow</th></tr>
+            <tr><th>Item</th><th>Category</th><th>Year</th><th>Access</th><th>Status</th><th>Rights</th><th>Workflow</th><th><span className="muted" style={{ textTransform: "none", letterSpacing: 0 }}>Edit</span></th></tr>
           </thead>
           <tbody>
             {(data?.items ?? []).map((item) => (
               <tr key={item.id}>
                 <td>
-                  <strong>{item.title}</strong>
-                  {item.is_tbc_original && <span className="badge badge-gold" style={{ marginLeft: 8 }}>ORIGINAL</span>}
-                  <div className="muted" style={{ fontSize: 11 }}>{item.slug}</div>
+                  <div className="row-title">
+                    <Thumb assetId={item.poster_asset_id} />
+                    <div>
+                      <Link to={`/content/${item.id}/edit`} style={{ fontWeight: 600 }}>{item.title}</Link>
+                      {item.is_tbc_original && <span className="badge badge-gold" style={{ marginLeft: 8 }}>ORIGINAL</span>}
+                      <div className="muted" style={{ fontSize: 11 }}>{item.slug}</div>
+                    </div>
+                  </div>
                 </td>
                 <td>{item.category}</td>
                 <td>{item.year ?? "—"}</td>
@@ -132,6 +168,11 @@ export default function Content({ me }: { me: Me }) {
                       ))}
                     {(NEXT_ACTIONS[item.status] ?? []).length === 0 && <span className="muted">—</span>}
                   </div>
+                </td>
+                <td>
+                  <Link className="btn btn-ghost btn-sm" to={`/content/${item.id}/edit`} aria-label={`Edit ${item.title}`}>
+                    <Icon name="edit" size={16} /> Edit
+                  </Link>
                 </td>
               </tr>
             ))}

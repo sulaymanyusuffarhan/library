@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import Icon from "../Icon";
 import { api, ContentBrief, setTokens, isAuthenticated } from "../api";
 import { Loading, PosterCard } from "../components";
 import { useLang } from "../i18n";
@@ -162,7 +163,7 @@ export default function Account() {
   if (!me) return <Loading />;
   if (!isAuthenticated()) return null;
 
-  const navItem = (key: Section, label: string) => (
+  const navItem = (key: Section, label: React.ReactNode) => (
     <button className={section === key ? "active" : ""} onClick={() => setSection(key)}>{label}</button>
   );
 
@@ -189,8 +190,8 @@ export default function Account() {
           {navItem("transactions", t("transactionHistory"))}
           {navItem("devices", t("manageDevices"))}
           {navItem("settings", t("appSettings"))}
-          {navItem("favourites", `☆ ${t("favourites")}`)}
-          {navItem("history", `🕘 ${t("history")}`)}
+          {navItem("favourites", <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Icon name="star" size={18} /> {t("favourites")}</span>)}
+          {navItem("history", <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Icon name="history" size={18} /> {t("history")}</span>)}
           {navItem("help", t("helpCentre"))}
         </nav>
 
