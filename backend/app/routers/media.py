@@ -10,9 +10,14 @@ from __future__ import annotations
 
 import datetime as dt
 import mimetypes
+import re
+from pathlib import Path as _Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+
+_HLS_PROFILE = re.compile(r"^hls_[0-9]{3,4}p$")
+_HLS_FILENAME = re.compile(r"^(hls_[0-9]{3,4}p\.m3u8|seg_[0-9]{4,6}\.ts)$")
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -256,6 +261,72 @@ def serve_public(asset_id: int, token: str = "", db: Session = Depends(get_db)):
     media_type = a.mime or mimetypes.guess_type(a.filename)[0] or "application/octet-stream"
     return FileResponse(path, media_type=media_type, filename=a.filename or None)
 
+
+# ---------------------------------------------------------------- HLS derivative serving
+@router.get("/hls/{asset_id}/{profile}/{filename}")
+def serve_hls(asset_id: int, profile: str, filename: str, token: str = "",
+              db: Session = Depends(get_db)):
+    """Serve HLS playlists/segments for a derivative of an asset — never the master.
+
+    Every request (playlist AND each segment) must carry a valid signed playback
+    token whose content claim matches the asset's title, and the title must
+    currently be published with an active rights record. Playlist responses
+    rewrite segment URIs to carry the same short-lived token, so stock players
+    (native <video> on Safari, Hls.js elsewhere) work without custom headers.
+    """
+    if not _HLS_PROFILE.match(profile) or not _HLS_FILENAME.match(filename):
+        raise HTTPException(status_code=404, detail="Not found.")
+    if filename != f"{profile}.m3u8" and not filename.startswith("seg_"):
+        raise HTTPException(status_code=404, detail="Not found.")
+
+    a = db.get(MediaAsset, asset_id)
+    if a is None or a.kind != "video" or a.storage_class != "derivatives":
+        raise HTTPException(status_code=404, detail="Not found.")
+    rend = db.execute(select(Rendition).where(Rendition.asset_id == a.id,
+                                              Rendition.profile == profile,
+                                              Rendition.container == "hls")).scalars().first()
+    if rend is None:
+        raise HTTPException(status_code=404, detail="Not found.")
+
+    item = db.get(ContentItem, a.content_id) if a.content_id else None
+    visible = bool(item and item.status == "published"
+                   and entitlements.rights_active(entitlements.get_rights(db, item.id)))
+    if not visible:
+        raise HTTPException(status_code=404, detail="Not found.")
+    claims = verify_playback_token(token) if token else None
+    if claims is None or claims.get("cid") != item.id:
+        raise HTTPException(status_code=403, detail="Valid playback token required.")
+
+    base, _, _name = (rend.hls_master_path or "").rpartition("/")
+    if not base:
+        raise HTTPException(status_code=404, detail="File unavailable.")
+    if filename.endswith(".m3u8"):
+        if filename != f"{profile}.m3u8":
+            raise HTTPException(status_code=404, detail="Not found.")
+        key = rend.hls_master_path
+    else:
+        key = f"{base}/{filename}"
+    try:
+        path = get_storage().open_local("derivatives", key)
+    except StorageError:
+        raise HTTPException(status_code=404, detail="File unavailable.")
+
+    if filename.endswith(".m3u8"):
+        try:
+            raw = _Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            raise HTTPException(status_code=404, detail="File unavailable.")
+        out_lines = []
+        for line in raw.splitlines():
+            stripped = line.strip()
+            if stripped and not stripped.startswith("#") and stripped.endswith(".ts") and "?" not in stripped:
+                stripped = f"{stripped}?token={token}"
+            out_lines.append(stripped)
+        return Response(content="\n".join(out_lines) + "\n",
+                        media_type="application/vnd.apple.mpegurl",
+                        headers={"Cache-Control": "private, no-store"})
+    return FileResponse(path, media_type="video/mp2t",
+                        headers={"Cache-Control": "private, max-age=10"})
 
 # ---------------------------------------------------------------- staff artwork preview
 @router.get("/admin/preview/{asset_id}")
