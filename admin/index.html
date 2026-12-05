@@ -1,10 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="dark light" />
     <title>TBC MAX — Staff Portal</title>
+    <script>
+      // Pre-paint theme resolution to avoid a flash of the wrong scheme.
+      try {
+        var stored = localStorage.getItem("tbcmax-admin-theme");
+        var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+        var theme = stored || (prefersLight ? "light" : "dark");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) { /* default dark */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

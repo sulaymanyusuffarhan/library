@@ -1,10 +1,18 @@
 <!doctype html>
-<html lang="sw">
+<html lang="sw" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="TBC MAX — Mtiririko wa video na redio ya Tanzania. Stream TBC movies, series, live TV, radio and the national digital archive." />
+    <meta name="color-scheme" content="dark light" />
     <title>TBC MAX — Streaming ya Taifa</title>
+    <script>
+      try {
+        var stored = localStorage.getItem("tbcmax-web-theme");
+        var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+        document.documentElement.setAttribute("data-theme", stored || (prefersLight ? "light" : "dark"));
+      } catch (e) { /* default dark */ }
+    </script>
     <link rel="preconnect" href="/api" />
   </head>
   <body>

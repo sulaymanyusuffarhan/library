@@ -1,5 +1,6 @@
 import React from "react";
 import { api, Me } from "../api";
+import Icon from "../Icon";
 
 interface ChannelRow {
   id: number; name: string; slug: string; kind: "tv" | "radio"; description?: string;
@@ -124,7 +125,7 @@ export default function Channels({ me }: { me: Me }) {
               <tbody>
                 {health.items.map((h) => (
                   <tr key={h.channel_id}>
-                    <td>{h.kind === "radio" ? "📻 " : "📺 "}{h.name}</td>
+                    <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Icon name={h.kind === "radio" ? "radio" : "live_tv"} size={18} />{h.name}</span></td>
                     <td><span className={`badge ${h.stream_status === "online" ? "badge-green" : h.stream_status === "error" ? "badge-red" : "badge-grey"}`}>{h.stream_status}</span></td>
                     <td>{h.active_viewers}</td>
                     <td>{h.availability_last_20 == null ? "—" : `${h.availability_last_20}%`}</td>
@@ -145,7 +146,7 @@ export default function Channels({ me }: { me: Me }) {
               const h = healthFor(c.id);
               return (
                 <tr key={c.id}>
-                  <td><strong>{c.kind === "radio" ? "📻 " : "📺 "}{c.name}</strong><div className="muted" style={{ fontSize: 11 }}>{c.slug}</div></td>
+                  <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Icon name={c.kind === "radio" ? "radio" : "live_tv"} size={18} /><strong>{c.name}</strong></span><div className="muted" style={{ fontSize: 11 }}>{c.slug}</div></td>
                   <td>{c.kind}</td>
                   <td>
                     <span className={`badge ${c.stream_status === "online" ? "badge-green" : c.stream_status === "error" ? "badge-red" : "badge-grey"}`}>

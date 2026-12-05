@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import Icon from "../Icon";
 import { api, isAuthenticated } from "../api";
 import { Loading, useFetch } from "../components";
 import { useLang } from "../i18n";
@@ -33,7 +34,7 @@ export default function Premium() {
       });
       // Sandbox settlement (development/staging only — disabled in production).
       await api.post(`/payments/simulate/${co.reference}`, { outcome: "succeeded" });
-      setMsg(`✔ Subscribed — ${pkg.name}. Sandbox payment ${co.reference} settled.`);
+      setMsg(`Subscribed — ${pkg.name}. Sandbox payment ${co.reference} settled.`);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
     } finally { setBusy(null); }

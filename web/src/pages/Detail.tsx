@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ContentBrief, isAuthenticated } from "../api";
 import { AccessNotice, Loading, PosterCard, useFetch } from "../components";
 import { localizedTitle, useLang } from "../i18n";
+import Icon from "../Icon";
 
 interface DetailData extends ContentBrief {
   title_display?: string;
@@ -61,7 +62,8 @@ export default function Detail() {
           <div className="detail-grid">
             <div className="detail-poster">
               <div className="poster" style={{ aspectRatio: "2/3" }}>
-                <div className="poster-art">{item.access_type === "ppv" ? "🎟️" : "🎬"}</div>
+                {item.poster_url && <img className="poster-img" src={item.poster_url} alt={item.title} />}
+                <div className="poster-art" {...(item.poster_url ? { hidden: true } : {})}><Icon name={item.access_type === "ppv" ? "confirmation_number" : "movie"} size={54} /></div>
               </div>
             </div>
             <div>
@@ -85,7 +87,7 @@ export default function Detail() {
               <div className="detail-actions">
                 {canPlay ? (
                   <button className="btn btn-primary" onClick={() => nav(`/watch/${slug}`)}>
-                    ▶ {item.category === "tv_series" || item.category === "movie" || item.category === "documentary" ? t("watch") : t("listen")}
+                    <Icon name="play_arrow" size={19} filled /> {item.category === "tv_series" || item.category === "movie" || item.category === "documentary" ? t("watch") : t("listen")}
                   </button>
                 ) : item.access_type === "premium" ? (
                   <Link className="btn btn-primary" to="/premium">{t("subscribe")}</Link>
@@ -93,9 +95,9 @@ export default function Detail() {
                   <Link className="btn btn-primary" to="/premium">{t("buy")} {item.ppv_price_minor ? `· ${(item.ppv_price_minor / 100).toLocaleString()} TZS` : ""}</Link>
                 ) : null}
                 <button className="btn btn-ghost" onClick={toggleFavourite} disabled={busy}>
-                  {isFav ? "★ " + t("favourited") : "☆ " + t("favourite")}
+                  <Icon name="star" size={17} filled={isFav} /> {isFav ? t("favourited") : t("favourite")}
                 </button>
-                <button className="btn btn-ghost" onClick={share}>↗ {t("share")}</button>
+                <button className="btn btn-ghost" onClick={share}><Icon name="share" size={17} /> {t("share")}</button>
               </div>
 
               <table className="info-table">
@@ -130,7 +132,7 @@ export default function Detail() {
                 {s.episodes.map((e) => (
                   <div className="list-row" key={e.episode_number}>
                     <span><strong>{e.episode_number}.</strong> {e.title} {e.duration_seconds ? <span style={{ color: "var(--text-dim)" }}>· {fmtDuration(e.duration_seconds)}</span> : null}</span>
-                    {canPlay && <Link className="btn btn-sm btn-ghost" to={`/watch/${slug}?ep=${e.episode_number}`}>▶</Link>}
+                    {canPlay && <Link className="btn btn-sm btn-ghost btn-icon" aria-label={`${t("watch")} episode ${e.episode_number}`} to={`/watch/${slug}?ep=${e.episode_number}`}><Icon name="play_arrow" size={18} /></Link>}
                   </div>
                 ))}
               </div>

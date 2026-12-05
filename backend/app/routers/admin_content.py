@@ -198,8 +198,10 @@ def get_content(item_id: int, db: Session = Depends(get_db), _u: User = Depends(
     approvals = db.execute(select(PublicationApproval).where(PublicationApproval.content_id == item.id)
                            .order_by(PublicationApproval.id.desc()).limit(50)).scalars().all()
     rights = entitlements.get_rights(db, item.id)
+    collection = db.get(Collection, item.collection_id) if item.collection_id else None
     return content_brief(db, item) | {
         "status": item.status,
+        "collection_code": collection.code if collection else "",
         "synopsis": item.synopsis, "synopsis_sw": item.synopsis_sw,
         "collection_id": item.collection_id, "ppv_price_minor": item.ppv_price_minor,
         "rights": ({
