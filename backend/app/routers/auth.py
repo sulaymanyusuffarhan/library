@@ -1,0 +1,175 @@
+"""Authentication: registration, login, refresh, logout, profile, devices."""
+from __future__ import annotations
+
+import datetime as dt
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..audit import audit
+from ..config import get_settings
+from ..db import get_db
+from ..deps import auth_limiter, client_ip, get_current_user, get_db as _gdb, user_roles
+from ..models import AuthSession, Device, Role, User, UserRole, utcnow
+from ..security import (create_access_token, decode_access_token, hash_password,
+                        hash_token, new_refresh_token, refresh_expiry, validate_password_policy,
+                        verify_password)
+from ..serializers import user_dto
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+class RegisterIn(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=200)
+    password: str = Field(min_length=10, max_length=128)
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str
+
+
+class ProfileIn(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=200)
+    current_password: str | None = None
+    new_password: str | None = Field(default=None, min_length=10, max_length=128)
+
+
+class DeviceIn(BaseModel):
+    name: str = Field(default="", max_length=120)
+    platform: str = Field(default="", max_length=40)
+    fingerprint: str = Field(default="", max_length=120)
+
+
+def _issue_session(db: Session, user: User, request: Request) -> dict:
+    roles = [r.name for r in user_roles(db, user)]
+    access, _exp = create_access_token(user.id, roles)
+    refresh = new_refresh_token()
+    db.add(AuthSession(user_id=user.id, token_hash=hash_token(refresh), expires_at=refresh_expiry(),
+                       ip_address=client_ip(request), user_agent=request.headers.get("user-agent", "")[:300]))
+    db.commit()
+    return {"access_token": access, "token_type": "bearer", "refresh_token": refresh,
+            "expires_in_minutes": get_settings().ACCESS_TOKEN_TTL_MINUTES, "user": user_dto(db, user)}
+
+
+def _get_viewer_role(db: Session) -> Role:
+    role = db.execute(select(Role).where(Role.name == "public_viewer")).scalars().first()
+    if role is None:
+        raise HTTPException(status_code=500, detail="System roles not seeded. Run the seed script.")
+    return role
+
+
+@router.post("/register", status_code=201)
+def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    auth_limiter.check(f"register:{client_ip(request)}", 5, 300)
+    policy_error = validate_password_policy(body.password)
+    if policy_error:
+        raise HTTPException(status_code=422, detail=policy_error)
+    if db.execute(select(User).where(User.email == body.email.lower())).scalars().first():
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    user = User(email=body.email.lower(), full_name=body.full_name.strip(),
+                password_hash=hash_password(body.password), is_staff=False)
+    db.add(user)
+    db.flush()
+    db.add(UserRole(user_id=user.id, role_id=_get_viewer_role(db).id))
+    db.commit()
+    audit(db, user_id=user.id, action="auth.register", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return _issue_session(db, user, request)
+
+
+@router.post("/login")
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    auth_limiter.check(f"login:{client_ip(request)}", 10, 300)
+    user = db.execute(select(User).where(User.email == body.email.lower())).scalars().first()
+    # constant-ish behaviour: same error for unknown email and bad password
+    if user is None or not verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Account suspended. Contact TBC support.")
+    user.last_login_at = utcnow()
+    db.commit()
+    audit(db, user_id=user.id, action="auth.login", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return _issue_session(db, user, request)
+
+
+@router.post("/refresh")
+def refresh(body: RefreshIn, request: Request, db: Session = Depends(get_db)):
+    auth_limiter.check(f"refresh:{client_ip(request)}", 30, 300)
+    session = db.execute(select(AuthSession).where(AuthSession.token_hash == hash_token(body.refresh_token))).scalars().first()
+    if session is None or session.revoked_at is not None or session.expires_at < utcnow():
+        raise HTTPException(status_code=401, detail="Refresh token invalid or expired.")
+    user = db.get(User, session.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Account unavailable.")
+    # rotate: revoke old session, issue new pair
+    session.revoked_at = utcnow()
+    result = _issue_session(db, user, request)
+    audit(db, user_id=user.id, action="auth.refresh", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return result
+
+
+@router.post("/logout")
+def logout(request: Request, body: RefreshIn | None = None, db: Session = Depends(get_db),
+           user: User = Depends(get_current_user)):
+    if body and body.refresh_token:
+        session = db.execute(select(AuthSession).where(AuthSession.token_hash == hash_token(body.refresh_token))).scalars().first()
+        if session and session.user_id == user.id:
+            session.revoked_at = utcnow()
+    db.commit()
+    audit(db, user_id=user.id, action="auth.logout", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/me")
+def me(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from ..deps import user_permission_codenames
+    return {**user_dto(db, user), "permissions": sorted(user_permission_codenames(db, user))}
+
+
+@router.patch("/me")
+def update_me(body: ProfileIn, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if body.full_name:
+        user.full_name = body.full_name.strip()
+    if body.new_password:
+        if not body.current_password or not verify_password(body.current_password, user.password_hash):
+            raise HTTPException(status_code=400, detail="Current password required to set a new password.")
+        policy_error = validate_password_policy(body.new_password)
+        if policy_error:
+            raise HTTPException(status_code=422, detail=policy_error)
+        user.password_hash = hash_password(body.new_password)
+        # revoke all refresh sessions on password change
+        for s in db.execute(select(AuthSession).where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))).scalars():
+            s.revoked_at = utcnow()
+    db.commit()
+    audit(db, user_id=user.id, action="auth.profile_update", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return user_dto(db, user)
+
+
+@router.post("/devices", status_code=201)
+def register_device(body: DeviceIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Register/refresh a device for entitlement device-limit enforcement."""
+    device = None
+    if body.fingerprint:
+        device = db.execute(select(Device).where(Device.user_id == user.id, Device.fingerprint == body.fingerprint)).scalars().first()
+    if device is None:
+        device = Device(user_id=user.id, name=body.name, platform=body.platform, fingerprint=body.fingerprint)
+        db.add(device)
+    else:
+        device.name = body.name or device.name
+        device.platform = body.platform or device.platform
+        device.last_seen_at = utcnow()
+    db.commit()
+    db.refresh(device)
+    return {"id": device.id, "name": device.name, "platform": device.platform}

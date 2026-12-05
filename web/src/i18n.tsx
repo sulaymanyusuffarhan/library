@@ -1,0 +1,198 @@
+/** Minimal Swahili/English i18n — spec Part I requires both languages. */
+import React, { createContext, useContext, useEffect, useState } from "react";
+
+export type Lang = "sw" | "en";
+
+const dict = {
+  sw: {
+    home: "Nyumbani",
+    movies: "Filamu",
+    tv_series: "Mfululizo wa TV",
+    live_tv: "TV Moja kwa Moja",
+    live_radio: "Redio Moja kwa Moja",
+    sports: "Michezo",
+    entertainment: "Burudani",
+    news: "Habari",
+    documentaries: "Rubani",
+    classics: "TBC Classics",
+    historical: "Kumbukumbu za Histori",
+    kids: "Watoto na Elimu",
+    premium: "Bingwa (Premium)",
+    search: "Tafuta...",
+    signIn: "Ingia",
+    signOut: "Toka",
+    register: "Jisajili",
+    account: "Akaunti",
+    favourites: "Vipendwa",
+    history: "Historia ya Kutazama",
+    subscriptions: "Miango Yangu",
+    continueWatching: "Endelea Kutazama",
+    trending: "Zinazovuma Sasa",
+    mostWatched: "Zilizotazamwa Zaidi",
+    recentlyAdded: "Zipo Mapya",
+    tbcOriginals: "TBC Originals",
+    historicalCollections: "Makusanyo ya Histori",
+    recommended: "Zinazopendekezwa Kwako",
+    liveNow: "Moja kwa Moja Sasa",
+    featuredRadio: "Redio Zilizoangaziwa",
+    premiumExclusives: "Premium Pekee",
+    sponsored: "Maudhui Yanayofadhiliwa",
+    watch: "Tazama",
+    listen: "Sikiliza",
+    buy: "Nunua",
+    subscribe: "Jiandikishe",
+    share: "Shiriki",
+    favourite: "Pendekeza",
+    favourited: "Ukipendeka",
+    offline: "Haipatiki sasa",
+    online: "Inapatikana",
+    error: "Hitilafu",
+    nowPlaying: "Sasa Inacheza",
+    schedule: "Ratiba",
+    loading: "Inapakia...",
+    notFound: "Haipatikani",
+    backHome: "Rudi Nyumbani",
+    email: "Barua pepe",
+    password: "Nenosiri",
+    fullName: "Jina kamili",
+    createAccount: "Fungua akaunti",
+    noResults: "Hakuna matokeo",
+    freeWithAds: "Bure na matangazo",
+    premiumRequired: "Inahitaji TBC MAX Premium",
+    purchaseRequired: "Inahitaji ununuzi (TVOD)",
+    rightsRestricted: "Haki hazijathibitishwa",
+    deviceLimit: "Umevuka kikomo cha vifaa",
+    developmentFixtures: "Data hii ni mifano ya maendeleo tu — si maudhui halisi ya TBC.",
+    perMonth: "/mwezi",
+    perYear: "/mwaka",
+    mySubscriptions: "Miango yangu",
+    cancel: "Ghairi",
+    active: "Inaendelea",
+    expires: "Inaisha",
+    package: "Kifurasha",
+    price: "Bei",
+    payNow: "Lipa sasa (sandbox)",
+    paymentNote: "Malipo ya majaribio (sandbox) — hakuna pesi halisi zinazohamishwa.",
+    related: "Inayofanana",
+    cast: "Washiriki",
+    subtitles: "Manukuu",
+    rating: "Kipimo",
+    language: "Lugha",
+    duration: "Muda",
+    year: "Mwaka",
+    genre: "Aina",
+    access: "Ufikiaji",
+    availability: "Upatikanaji",
+    playError: "Video haijapatikana bado. Faili mbalimbali (HLS) huzalishwa mara tu baada ya kupakuliwa kwa media katika mfumo wa hifadhi.",
+  },
+  en: {
+    home: "Home",
+    movies: "Movies",
+    tv_series: "TV Series",
+    live_tv: "Live TV",
+    live_radio: "Live Radio",
+    sports: "Sports",
+    entertainment: "Entertainment",
+    news: "News",
+    documentaries: "Documentaries",
+    classics: "TBC Classics",
+    historical: "Historical Archives",
+    kids: "Kids & Education",
+    premium: "Premium",
+    search: "Search...",
+    signIn: "Sign in",
+    signOut: "Sign out",
+    register: "Register",
+    account: "Account",
+    favourites: "Favourites",
+    history: "Watch history",
+    subscriptions: "My subscriptions",
+    continueWatching: "Continue Watching",
+    trending: "Trending",
+    mostWatched: "Most Watched",
+    recentlyAdded: "Recently Added",
+    tbcOriginals: "TBC Originals",
+    historicalCollections: "Historical Collections",
+    recommended: "Recommended for You",
+    liveNow: "Live Now",
+    featuredRadio: "Featured Radio",
+    premiumExclusives: "Premium Exclusives",
+    sponsored: "Sponsored Content",
+    watch: "Watch",
+    listen: "Listen",
+    buy: "Buy",
+    subscribe: "Subscribe",
+    share: "Share",
+    favourite: "Favourite",
+    favourited: "Favourited",
+    offline: "Offline",
+    online: "Online",
+    error: "Error",
+    nowPlaying: "Now Playing",
+    schedule: "Schedule",
+    loading: "Loading...",
+    notFound: "Not found",
+    backHome: "Back home",
+    email: "Email",
+    password: "Password",
+    fullName: "Full name",
+    createAccount: "Create account",
+    noResults: "No results",
+    freeWithAds: "Free with ads",
+    premiumRequired: "TBC MAX Premium required",
+    purchaseRequired: "Purchase required (TVOD)",
+    rightsRestricted: "Rights not cleared",
+    deviceLimit: "Device limit reached",
+    developmentFixtures: "Development sample data only — not real TBC content.",
+    perMonth: "/month",
+    perYear: "/year",
+    mySubscriptions: "My subscriptions",
+    cancel: "Cancel",
+    active: "Active",
+    expires: "Expires",
+    package: "Package",
+    price: "Price",
+    payNow: "Pay now (sandbox)",
+    paymentNote: "Sandbox payments — no real money moves in development.",
+    related: "Related",
+    cast: "Cast & contributors",
+    subtitles: "Subtitles",
+    rating: "Rating",
+    language: "Language",
+    duration: "Duration",
+    year: "Year",
+    genre: "Genre",
+    access: "Access",
+    availability: "Availability",
+    playError: "Stream not available yet. HLS renditions are generated once media is ingested into the archive pipeline.",
+  },
+} as const;
+
+export type DictKey = keyof typeof dict.sw;
+
+interface LangCtx {
+  lang: Lang;
+  setLang: (l: Lang) => void;
+  t: (key: DictKey) => string;
+}
+
+const Ctx = createContext<LangCtx>({ lang: "sw", setLang: () => {}, t: (k) => k });
+
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const [lang, setLangState] = useState<Lang>((localStorage.getItem("tbcmax_lang") as Lang) || "sw");
+  useEffect(() => {
+    localStorage.setItem("tbcmax_lang", lang);
+    document.documentElement.lang = lang;
+  }, [lang]);
+  const t = (key: DictKey) => dict[lang][key] ?? dict.en[key] ?? key;
+  return <Ctx.Provider value={{ lang, setLang: setLangState, t }}>{children}</Ctx.Provider>;
+}
+
+export function useLang() {
+  return useContext(Ctx);
+}
+
+/** Localised title/synopsis helpers */
+export function localizedTitle(item: { title: string; title_sw?: string | null }, lang: Lang): string {
+  return lang === "sw" && item.title_sw ? item.title_sw : item.title;
+}
