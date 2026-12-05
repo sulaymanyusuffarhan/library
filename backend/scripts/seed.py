@@ -25,7 +25,7 @@ from app.config import get_settings  # noqa: E402
 from app.db import get_sessionmaker, init_db  # noqa: E402
 from app.models import (Channel, Collection, ContentItem, ContentContributor, Contributor,
                         Language, Category, Package, PaymentProvider, RightRecord, Role,
-                        RolePermission, Permission, User, UserRole, utcnow)  # noqa: E402
+                        RolePermission, Permission, ScheduleEntry, User, UserRole, utcnow)  # noqa: E402
 from app.rbac import PERMISSIONS, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS  # noqa: E402
 from app.security import hash_password  # noqa: E402
 
@@ -90,6 +90,8 @@ def main() -> None:
         ("family", "TBC MAX Family", "Premium for the whole family.", 20000_00, "monthly", 5, {"access_types": ["free", "premium"]}),
         ("international", "TBC MAX International", "Premium plus international catalogue access.", 25000_00, "monthly", 3, {"access_types": ["free", "premium"]}),
         ("premium_annual", "TBC MAX Premium (Annual)", "Premium billed annually.", 100000_00, "annual", 2, {"access_types": ["free", "premium"]}),
+        ("premium_weekly", "TBC MAX Premium (Weekly)", "Premium billed weekly.", 3000_00, "weekly", 2, {"access_types": ["free", "premium"]}),
+        ("family_weekly", "TBC MAX Family (Weekly)", "Family premium billed weekly.", 5000_00, "weekly", 5, {"access_types": ["free", "premium"]}),
     ]
     for code, name, desc, price, cycle, devices, entitlements in packages:
         if not db.execute(select(Package).where(Package.code == code)).scalars().first():
@@ -225,6 +227,29 @@ def main() -> None:
                                                            ContentContributor.contributor_id == contrib.id)).scalars().first():
             db.add(ContentContributor(content_id=sample.id, contributor_id=contrib.id, credit="Host", role_type="presenter"))
     db.commit()
+
+    # ---- synthetic EPG fixtures (clearly marked; never real TBC listings) ----
+    from datetime import timedelta
+    epg_existing = db.execute(select(ScheduleEntry)).scalars().first()
+    if epg_existing is None:
+        from datetime import date as _date
+        today = utcnow().date()
+        block_titles = [
+            "[DEV fixture] Morning programme block", "[DEV fixture] Midday news fixture",
+            "[DEV fixture] Afternoon magazine block", "[DEV fixture] Early evening news fixture",
+            "[DEV fixture] Prime time fixture block", "[DEV fixture] Late night fixture block",
+        ]
+        stations = db.execute(select(Channel)).scalars().all()
+        for ch in stations:
+            base = dt.datetime(today.year, today.month, today.day, 0, 30)
+            for day_offset in (0, 1):
+                for i, title in enumerate(block_titles):
+                    start = base + timedelta(days=day_offset, hours=3 * i + (2 if ch.kind == "radio" else 0))
+                    end = start + timedelta(hours=3)
+                    db.add(ScheduleEntry(channel_id=ch.id, title=title,
+                                         description="Synthetic development fixture block — not a real broadcast.",
+                                         start_at=start, end_at=end))
+        db.commit()
 
     # ---- rights records + workflow state for fixtures ----
     # Everything publishable gets a TBC-owned rights record; the "rights pending"

@@ -56,7 +56,7 @@ ASSET_KINDS = ("video", "audio", "image", "subtitle", "document", "other")
 STORAGE_CLASSES = ("masters", "preservation", "derivatives", "artifacts", "temp", "backups")
 CHANNEL_KINDS = ("tv", "radio")
 STREAM_STATUSES = ("offline", "online", "error")
-BILLING_CYCLES = ("monthly", "annual", "one_time")
+BILLING_CYCLES = ("weekly", "monthly", "annual", "one_time")
 SUBSCRIPTION_STATUSES = ("active", "cancelled", "expired")
 TRANSACTION_KINDS = ("subscription", "ppv", "institutional", "advertising", "licensing")
 TRANSACTION_STATUSES = ("initiated", "pending", "succeeded", "failed", "refunded")
@@ -97,6 +97,9 @@ class User(Base, TimestampMixin):
     is_staff: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    date_of_birth: Mapped[dt.date | None] = mapped_column(nullable=True)
+    mobile: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    profile_pin_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 class Role(Base):

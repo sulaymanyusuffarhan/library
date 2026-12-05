@@ -22,7 +22,10 @@
 | POST `/auth/refresh` 🌐 | refresh token | Rotate refresh, issue new access |
 | POST `/auth/logout` | authenticated | Revoke current session |
 | GET `/auth/me` | authenticated | Profile, roles, permissions |
-| PATCH `/auth/me` | authenticated | Update own profile |
+| PATCH `/auth/me` | authenticated | Update own profile (name, DOB, mobile, password change) |
+| GET `/auth/devices` | authenticated | List own registered devices |
+| DELETE `/auth/devices/{id}` | authenticated | Remove own device (audited) |
+| POST `/auth/pin` · POST `/auth/pin/verify` · DELETE `/auth/pin` | authenticated | Profile PIN set/verify/remove (bcrypt-hashed) |
 | GET `/users` 🛡 `user.view` | staff | Paginated user list w/ filters |
 | POST `/users` 🛡 `user.create` | staff | Create staff account (random initial password, must rotate) |
 | PATCH `/users/{id}` 🛡 `user.update` | staff | Update profile/flags |
@@ -37,6 +40,7 @@
 | GET `/catalog/items` | Filtered listing: `category, year, language, content_type, q, collection, contributor, channel, sort` |
 | GET `/catalog/items/{slug}` | Detail page payload (metadata, contributors, subtitles, related, `access` block) |
 | GET `/catalog/search` | Search with filters (title/alt/synopsis/contributor/category/year/language) |
+| GET `/catalog/epg?date=YYYY-MM-DD` | Public TV-guide: one day of EPG blocks for every active channel (empty arrays when none recorded) |
 | GET `/catalog/collections`, `/collections/{code}` | Public collection browsing |
 | GET `/catalog/channels` 🌐 | Live TV/radio listings with status (no feeds ⇒ shown offline) |
 | POST `/catalog/favourites` · DELETE `/catalog/favourites/{slug}` 🔒 `favourite` | Favourites |
@@ -90,6 +94,7 @@ Every item response embeds:
 |---|---|---|
 | GET `/billing/packages` 🌐 / POST `/billing/packages` 🛡 `package.manage` | | Public package list / admin CRUD (prices configured here — never hardcoded) |
 | GET `/billing/subscriptions/me` 🔒 | | Own subscriptions |
+| GET `/billing/transactions/me` 🔒 | | Own transaction history (viewer-scoped) |
 | POST `/billing/checkout` 🔒 | | Body: `{kind: subscription\|ppv\|institutional, package_id?\|content_id?, idempotency_key}` → transaction + adapter payment instructions. **Idempotent on key.** |
 | POST `/payments/callback/{provider}` 🌐* | | Provider callback → adapter verification → transaction state transition (succeeded/failed) → activate subscription or purchase. Signature-verified; idempotent on `provider_ref`. (*reachable only by provider; IP-allowlisted + signed) |
 | POST `/payments/simulate/{reference}` 🔒 sandbox-only | | Sandbox adapter test hook (disabled when `APP_ENV=production`) |

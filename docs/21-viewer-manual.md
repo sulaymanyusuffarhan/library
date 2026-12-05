@@ -23,7 +23,9 @@ Audience: TBC MAX viewers. Swahili-first, English available — switch languages
 - The **Live** section lists TV channels and radio stations.
 - A channel appears live only when TBC has activated its authorised feed. If a channel shows *offline*,
   the source is not available right now — this is accurate status, not an error.
-- Schedules show current and upcoming programmes where published.
+- **TV Guide** (`/tv-guide`) shows the daily EPG grid: pick a date, filter by TV/radio, move the 4-hour
+  window with the arrows. Red line marks the current time. Development builds show clearly-marked fixture
+  listings only.
 
 ## Playback
 
@@ -35,9 +37,22 @@ Audience: TBC MAX viewers. Swahili-first, English available — switch languages
 
 ## Your account
 
-- **Account → Favourites**: save titles for later.
-- **Account → History**: your Continue Watching resumes where you stopped. Your viewing history is private:
-  only you can see it; TBC staff see aggregate statistics, never individual histories.
+- **Account Details**: update your name, date of birth and mobile number; change your password
+  (all sessions are signed out after a password change); set or remove a **Profile PIN** (4–6 digits,
+  bcrypt-hashed, never visible again after saving).
+- **Manage Subscription**: see active plans, cancel a plan, or browse weekly/monthly/annual options.
+- **Transaction History**: your own checkout and payment records (references, amounts, status).
+- **Manage Devices**: see every device signed into your account and remove ones you no longer use
+  (device removal enforces plan device limits).
+- **App Settings**: app language (Kiswahili/English — switch is instant), subtitle language, audio
+  language and video quality. Preferences are stored on this device.
+- **Linked Accounts** (Google/Facebook/Apple) and **Gift subscriptions**: not available in this build —
+  they need TBC-supplied OAuth credentials and provider approvals respectively.
+- **Favourites** and **History**: favourites save titles for later; Continue Watching resumes where you
+  stopped. Your viewing history is private: only you can see it; TBC staff see aggregate statistics,
+  never individual histories.
+- **Help**: support requests open through TBC customer care at deployment; the in-app form is disabled
+  until a production support mailbox is configured.
 - **Account → Subscriptions**: view, cancel or renew subscriptions. Cancelling stops at the current period
   end; refunds follow the published refund policy and are processed by finance.
 

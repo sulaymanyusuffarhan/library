@@ -92,10 +92,10 @@ only — never real TBC content, feeds or credentials.
 cd backend && ../.venv/bin/python -m pytest tests/ -q
 ```
 
-The suite (**102 tests**) covers authentication lifecycle, RBAC least privilege, the rights/publication gate,
+The suite (**109 tests**) covers authentication lifecycle, RBAC least privilege, the rights/publication gate,
 catalogue visibility, server-side entitlements + signed tokens + device limits, media integrity and
 no-upscaling, billing idempotency and callback safety, ad targeting/budget, audit coverage, dashboard
-truthfulness, staff MFA, live broadcast monitoring/EPG, backup/restore rehearsal and Part N acceptance.
+truthfulness, staff MFA, live broadcast monitoring/EPG, account area (profile/devices/PIN), TV Guide, backup/restore rehearsal and Part N acceptance.
 See [docs/23](docs/23-test-reports.md).
 
 ## Licence & provenance

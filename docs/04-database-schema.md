@@ -49,7 +49,7 @@ erDiagram
 ### Identity & access
 | Table | Purpose | Key columns / notes |
 |---|---|---|
-| `users` | Accounts | email (unique), full_name, password_hash (bcrypt), is_active (suspension), is_staff, mfa_enabled, last_login_at |
+| `users` | Accounts | email (unique), full_name, password_hash (bcrypt), is_active (suspension), is_staff, mfa_enabled, last_login_at, date_of_birth, mobile, profile_pin_hash |
 | `roles` | System/configurable roles | name unique (15 system roles seeded) |
 | `permissions` | Permission codenames | codename unique, e.g. `content.publish`, `rights.manage`, `refund.process` |
 | `role_permissions`, `user_roles` | Joins | composite PKs, cascade deletes |

@@ -10,7 +10,7 @@ type errors fail the build. `npm run test:layout` in `web/` runs responsive-layo
 
 ## Latest run (this build)
 
-**102 passed in ~42 s** — backend suite green on 2026-12-05 with the Phase 5/6 test set. Frontend builds green;
+**109 passed in ~40 s** — backend suite green on 2026-12-05 with the Phase 5/6 test set. Frontend builds green;
 `npm run test:layout` passes; web/admin `npm audit` reports 0 vulnerabilities after Vite 8.4.1.
 
 ## Test modules and what they prove
@@ -30,6 +30,7 @@ type errors fail the build. `npm run test:layout` in `web/` runs responsive-layo
 | `test_live_broadcast.py` | Live broadcasting | Feed probe persists health; failures fail closed; EPG create/edit/delete/overlap; live sessions and 90-second freshness; offline channels hide HLS URLs |
 | `test_mfa.py` | Staff MFA | TOTP enrolment, challenge success/failure, privileged-role enforcement, no session before MFA |
 | `test_backup_restore.py` | Backup/restore | Backup → restore → SHA-256/integrity check; refuses production URLs; target-protection |
+| `test_account_area.py` | Account area | Profile name/DOB/mobile update + future-DOB rejection; device list/remove (own only); PIN set/verify/clear; viewer-scoped transactions; public EPG endpoint (blocks, no HLS leak, bad-date 422) |
 | `test_part_n_acceptance.py` | Part N acceptance | Auth/RBAC/rights/publication/media/payments/ads/analytics/Audit-trail/direct-API isolation/media-URL guessing negatives |
 | `web/tests/layout.spec.mjs` | Mobile/desktop layout | CSS invariants (breakpoints, `overflow-x`, auto-fill grids, sidebar wrapping); optional `LAYOUT_E2E=1` browser run when system Chromium libraries exist |
 

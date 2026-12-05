@@ -25,6 +25,9 @@
 | is_active | Bool | Suspension flag; suspended users' refresh sessions are revoked |
 | is_staff | Bool | Staff portal admission gate (separate from permissions) |
 | mfa_enabled | Bool | Staff TOTP gate mirror; source of truth is `mfa_credentials` |
+| date_of_birth | Date? | Account-details DOB (optional) |
+| mobile | String? | Account-details mobile (optional) |
+| profile_pin_hash | String? | bcrypt hash of 4-6 digit profile PIN (optional) |
 | last_login_at | DateTime? | |
 
 ## `mfa_credentials` (staff)

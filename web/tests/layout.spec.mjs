@@ -18,6 +18,11 @@ test("responsive layout contract (static stylesheet invariants)", async () => {
   assert.match(webCss, /\.menu-btn\s*\{\s*display:\s*inline-flex\s*!important/);
   assert.match(webCss, /@media\s*\(min-width:\s*901px\)[\s\S]*\.menu-btn\s*\{\s*display:\s*none\s*!important/);
   assert.match(webCss, /\.player-frame\s*\{[\s\S]*aspect-ratio:\s*16\/9/);
+  // TV guide: horizontally scrollable grid, sticky 132px channel rail, now-line, collapsed settings rows on mobile.
+  assert.match(webCss, /\.epg-scroll\s*\{[\s\S]*overflow-x:\s*auto/);
+  assert.match(webCss, /\.epg-rail\s*\{[\s\S]*flex:\s*0\s*0\s*132px/);
+  assert.match(webCss, /\.epg-now-line\s*\{[\s\S]*width:\s*2px/);
+  assert.match(webCss, /@media\s*\(max-width:\s*700px\)\s*\{\s*\.settings-row\s*\{\s*grid-template-columns:\s*1fr/);
   assert.match(livePage, /repeat\(auto-fill,minmax\(260px,1fr\)\)/);
 
   // Staff portal: tables and dense operational panels must remain usable on phones/tablets.
@@ -57,7 +62,7 @@ if (runBrowser) {
     test(`browser layout: ${viewport.name}`, async () => {
       const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, isMobile: viewport.isMobile, deviceScaleFactor: viewport.isMobile ? 2 : 1 });
       const page = await context.newPage();
-      for (const route of ["/", "/live/tv", "/live/radio", "/login"]) {
+      for (const route of ["/", "/live/tv", "/live/radio", "/login", "/tv-guide", "/account"]) {
         await page.goto(`${WEB}${route}`, { waitUntil: "domcontentloaded", timeout: 20000 });
         await page.waitForTimeout(350);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

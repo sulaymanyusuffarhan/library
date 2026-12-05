@@ -40,11 +40,13 @@ Living document. **Implemented** = code exists · **Tested** = automated test co
 | Licensing contracts (historical/commercial footage) | ✅ (API + persistence) | partial | Pending UI |
 | Institutional accounts (orgs, members) | ✅ (API + persistence) | partial | Pending UI |
 | Channels & feed management + persistent health checks | ✅ | ✅ `test_live_broadcast.py` | Done |
+| Public TV Guide (EPG grid, 4h window, now-line, fixtures) | ✅ | ✅ `test_account_area.py` | Done (dev fixtures; production EPG pending TBC listings) |
 | EPG / schedule entries / overlap protection / now playing | ✅ | ✅ `test_live_broadcast.py` | Done |
 | Live TV/Radio HLS.js players with fatal-error recovery | ✅ | static/contract tests | Pending live verification with authorised feed |
 | Live session heartbeats + fresh concurrency monitoring (90 s) | ✅ | ✅ | Done |
 | `/metrics` (Prometheus text format; token-gated) | ✅ | ✅ | Done |
 | Staff MFA enforcement for privileged roles | ✅ | ✅ `test_mfa.py` | Done |
+| Account area (profile DOB/mobile, devices, own transactions, profile PIN) | ✅ | ✅ `test_account_area.py` | Done |
 | Backup/restore rehearsal tool | ✅ | ✅ `test_backup_restore.py` | Done (dev rehearsal; production witnessed restore pending) |
 | Redis cache layer | ❌ (in-process + DB) | — | Pending (Phase 6 scale gate) |
 
@@ -78,6 +80,10 @@ Living document. **Implemented** = code exists · **Tested** = automated test co
 | Advertising campaigns | Pending UI (API done) |
 | Live channels monitoring panel (feed checks, health history, viewers, uptime) | Done |
 | EPG create/delete with now-playing preview | Done |
+| Public TV Guide page (time-axis grid, now-line, TV/radio pills) | Done |
+| Account area (Account Details, Manage Subscription, Transaction History, Manage Devices, App Settings, Help) | Done |
+| Linked accounts (Google/Facebook/Apple OAuth) — adapter required | Pending (needs TBC OAuth credentials) |
+| Gift subscriptions | Pending (provider + approval) |
 | Staff TOTP enrolment/challenge | Done |
 | Audit log viewer | Done |
 | Digitisation & media upload UI | Pending (API done) |

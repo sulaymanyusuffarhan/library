@@ -41,6 +41,8 @@ Phase completion rule: **a phase is not complete until its acceptance tests pass
 ## PHASE 5 — Live Broadcasting
 - [x] Channel source management UI (staff portal; feeds remain offline until authorised + probed)
 - [x] EPG editor + overlap rejection + now playing
+- [x] Public TV Guide page (time-axis grid; dev fixture listings)
+- [x] Viewer account area (profile details, devices, own transactions, app settings, profile PIN)
 - [x] Persistent feed health checks (`channel_health_checks`) + 90-second heartbeat live concurrency
 - [x] Live HLS.js player (error recovery, native fallback) and radio `<audio>` mode — pending live verification with authorised feeds
 - [ ] Live HLS ingest/origins with approved feeds — **blocked on TBC Broadcast Ops authorised feed inventory**

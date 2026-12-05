@@ -20,7 +20,7 @@ from ..db import get_db
 from ..deps import client_ip, get_current_user, get_optional_user
 from ..models import (PUBLIC_VISIBLE_RIGHTS, Campaign, Channel, Collection, ContentItem,
                       Contributor, ContentContributor, Favourite, Package, RightRecord,
-                      Subscription, ViewingHistory, utcnow)
+                      ScheduleEntry, Subscription, ViewingHistory, utcnow)
 from ..serializers import channel_dto, content_brief, content_detail, now_playing
 from ..services import entitlements
 
@@ -220,6 +220,41 @@ def channels(kind: str = "", db: Session = Depends(get_db)):
         stmt = stmt.where(Channel.kind == kind)
     rows = db.execute(stmt.order_by(Channel.name)).scalars().all()
     return {"items": [_channel_payload(db, c) for c in rows]}
+
+
+@router.get("/epg")
+def epg(date: str = Query(default="", max_length=10, pattern=r"^(\d{4}-\d{2}-\d{2})?$"),
+        db: Session = Depends(get_db)):
+    """TV-guide view: one day of EPG blocks for every active channel.
+
+    Public. Returns all active channels (empty EPG arrays when no blocks are
+    recorded) so the guide grid can be rendered without per-channel requests.
+    Development seed data ships clearly-marked synthetic fixtures.
+    """
+    try:
+        day = dt.date(int(date[:4]), int(date[5:7]), int(date[8:10])) if date else dt.datetime.now(dt.timezone.utc).date()
+    except ValueError:
+        raise HTTPException(status_code=422, detail="date must be YYYY-MM-DD.")
+    day_start = dt.datetime(day.year, day.month, day.day)
+    day_end = day_start + dt.timedelta(days=1)
+    chans = db.execute(select(Channel).where(Channel.is_active.is_(True)).order_by(Channel.kind, Channel.name)).scalars().all()
+    entries = db.execute(select(ScheduleEntry).where(ScheduleEntry.end_at > day_start, ScheduleEntry.start_at < day_end)).scalars().all()
+    by_channel: dict[int, list[ScheduleEntry]] = {}
+    for e in entries:
+        by_channel.setdefault(e.channel_id, []).append(e)
+    now = utcnow()
+    items = []
+    for ch in chans:
+        blocks = sorted(by_channel.get(ch.id, []), key=lambda e: e.start_at)
+        current = next((e for e in blocks if e.start_at <= now < e.end_at), None)
+        items.append({
+            **channel_dto(db, ch),
+            "epg": [{"id": e.id, "title": e.title, "description": e.description,
+                      "start_at": e.start_at.isoformat(), "end_at": e.end_at.isoformat()} for e in blocks],
+            "now": ({"title": current.title, "start_at": current.start_at.isoformat(), "end_at": current.end_at.isoformat()}
+                    if current else None),
+        })
+    return {"date": day.isoformat(), "slot_minutes": 30, "channels": items}
 
 
 @router.get("/channels/{slug}/schedule")
