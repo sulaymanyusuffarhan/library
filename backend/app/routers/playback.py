@@ -84,7 +84,7 @@ def playback_token(body: TokenIn, request: Request, db: Session = Depends(get_db
     if asset is not None:
         rend = db.execute(select(Rendition).where(Rendition.asset_id == asset.id,
                                                    Rendition.container == "hls").order_by(Rendition.bitrate_kbps.desc()).limit(1)).scalars().first()
-        playlist = (rend.hls_master_path if rend else f"/api/v1/media/public/{asset.id}") + f"?token={token}"
+        playlist = (f"/api/v1/media/hls/{asset.id}/{rend.profile}/{rend.profile}.m3u8" if rend else f"/api/v1/media/public/{asset.id}") + f"?token={token}"
     audit(db, user_id=user.id, action="playback.token", entity_type="content", entity_id=item.id,
           detail={"device_id": device_id, "reason": access["reason"]}, ip_address=client_ip(request))
     db.commit()

@@ -292,9 +292,9 @@ def run_job(db: Session, job: TranscodeJob) -> TranscodeJob:
             _run_hls(db, settings, src_path, out_dir, job.profile, asset, storage)
         elif job.profile.startswith("audio_"):
             _run_audio(settings, src_path, out_dir, job.profile)
-            storage.put_file("derivatives", f"audio/{asset.asset_uid}/{job.profile}.mp3", os.path.join(out_dir, f"{job.profile}.mp3"))
+            res = storage.put_file("derivatives", f"audio/{asset.asset_uid}/{job.profile}.mp3", os.path.join(out_dir, f"{job.profile}.mp3"))
             db.add(Rendition(asset_id=asset.id, profile=job.profile, container="mp3",
-                             hls_master_path=f"derivatives/audio/{asset.asset_uid}/{job.profile}.mp3",
+                             hls_master_path=res.get("object_key", f"derivatives/audio/{asset.asset_uid}/{job.profile}.mp3"),
                              bitrate_kbps=int(job.profile.rsplit('_', 1)[1].rstrip('k')),
                              width=None, height=None))
         else:
@@ -337,10 +337,13 @@ def _run_hls(db: Session, settings, src: str, out_dir: str, profile: str, asset:
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr[-800:])
     key_base = f"hls/{asset.asset_uid}/{profile}"
+    playlist_key = None
     for fname in sorted(os.listdir(out_dir)):
-        storage.put_file("derivatives", f"{key_base}/{fname}", os.path.join(out_dir, fname))
+        res = storage.put_file("derivatives", f"{key_base}/{fname}", os.path.join(out_dir, fname))
+        if fname == f"{profile}.m3u8":
+            playlist_key = res.get("object_key", f"derivatives/{key_base}/{fname}")
     db.add(Rendition(asset_id=asset.id, profile=profile, container="hls",
-                     hls_master_path=f"derivatives/{key_base}/{profile}.m3u8",
+                     hls_master_path=playlist_key or f"derivatives/{key_base}/{profile}.m3u8",
                      bitrate_kbps=bitrate, width=None, height=height))
 
 

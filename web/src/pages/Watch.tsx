@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import Hls from "hls.js";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import Icon from "../Icon";
 import { api } from "../api";
@@ -23,6 +24,8 @@ export default function Watch() {
   const [tokenData, setTokenData] = useState<TokenResponse | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const playlistUrl = tokenData?.playlist_url ?? null;
 
   // Request a signed, time-limited playback token (entitlement enforced server-side)
   useEffect(() => {
@@ -44,6 +47,24 @@ export default function Watch() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
+
+  /* attach the stream: native HLS where supported (Safari), Hls.js elsewhere */
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playlistUrl) return;
+    const isHls = playlistUrl.includes(".m3u8");
+    if (isHls && video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = playlistUrl;
+      return;
+    }
+    if (isHls && Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(playlistUrl);
+      hls.attachMedia(video);
+      return () => hls.destroy();
+    }
+    video.src = playlistUrl;
+  }, [playlistUrl]);
 
   if (item.loading) return <Loading />;
   const d = item.data;
@@ -69,7 +90,7 @@ export default function Watch() {
             </div>
           </>
         ) : tokenData?.playlist_url ? (
-          <video key={tokenData.playlist_url} controls poster="" src={tokenData.playlist_url} preload="metadata" />
+          <video key={tokenData.playlist_url} ref={videoRef} controls poster="" preload="metadata" playsInline />
         ) : tokenData ? (
           <>
             <Icon name="signal_disconnected" size={44} />
