@@ -272,6 +272,22 @@ def _tx_dto(t: Transaction) -> dict:
             "succeeded_at": t.succeeded_at.isoformat() if t.succeeded_at else None}
 
 
+@router.get("/transactions/me")
+def my_transactions(kind: str = "", status_filter: str = "",
+                    page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
+                    db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Own transaction history (viewer-scoped; staff use /transactions)."""
+    stmt = select(Transaction).where(Transaction.user_id == user.id)
+    if kind:
+        stmt = stmt.where(Transaction.kind == kind)
+    if status_filter:
+        stmt = stmt.where(Transaction.status == status_filter)
+    total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+    rows = db.execute(stmt.order_by(Transaction.id.desc()).offset((page - 1) * page_size).limit(page_size)).scalars().all()
+    return {"items": [_tx_dto(t) for t in rows], "page": page, "page_size": page_size, "total": total,
+            "pages": (total + page_size - 1) // page_size}
+
+
 @router.get("/transactions/{reference}")
 def transaction_detail(reference: str, db: Session = Depends(get_db), user: User = Depends(require_permission("transaction.view"))):
     tx = db.execute(select(Transaction).where(Transaction.reference == reference)).scalars().first()

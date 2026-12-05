@@ -50,6 +50,16 @@ class ProfileIn(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=200)
     current_password: str | None = None
     new_password: str | None = Field(default=None, min_length=10, max_length=128)
+    date_of_birth: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$", max_length=10)
+    mobile: str | None = Field(default=None, min_length=7, max_length=40, pattern=r"^[0-9+().\- \t]+$")
+
+
+class PinIn(BaseModel):
+    pin: str = Field(pattern=r"^\d{4,6}$")
+
+
+class PinVerifyIn(BaseModel):
+    pin: str = Field(pattern=r"^\d{4,6}$")
 
 
 class DeviceIn(BaseModel):
@@ -241,6 +251,16 @@ def me(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
 def update_me(body: ProfileIn, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if body.full_name:
         user.full_name = body.full_name.strip()
+    if body.date_of_birth is not None:
+        try:
+            parsed = dt.date.fromisoformat(body.date_of_birth)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="date_of_birth must be an ISO date (YYYY-MM-DD).")
+        if parsed > dt.date.today():
+            raise HTTPException(status_code=422, detail="date_of_birth cannot be in the future.")
+        user.date_of_birth = parsed
+    if body.mobile is not None:
+        user.mobile = body.mobile.strip() or None
     if body.new_password:
         if not body.current_password or not verify_password(body.current_password, user.password_hash):
             raise HTTPException(status_code=400, detail="Current password required to set a new password.")
@@ -273,3 +293,53 @@ def register_device(body: DeviceIn, db: Session = Depends(get_db), user: User = 
     db.commit()
     db.refresh(device)
     return {"id": device.id, "name": device.name, "platform": device.platform}
+
+
+@router.get("/devices")
+def my_devices(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.execute(select(Device).where(Device.user_id == user.id).order_by(Device.last_seen_at.desc())).scalars().all()
+    return {"items": [{"id": d.id, "name": d.name, "platform": d.platform,
+                       "last_seen_at": d.last_seen_at.isoformat() if d.last_seen_at else None,
+                       "created_at": d.created_at.isoformat() if d.created_at else None} for d in rows]}
+
+
+@router.delete("/devices/{device_id}", status_code=204)
+def delete_device(device_id: int, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    device = db.execute(select(Device).where(Device.id == device_id, Device.user_id == user.id)).scalars().first()
+    if device is None:
+        raise HTTPException(status_code=404, detail="Device not found.")
+    db.delete(device)
+    db.commit()
+    audit(db, user_id=user.id, action="auth.device_remove", entity_type="device", entity_id=device_id, ip_address=client_ip(request))
+    db.commit()
+    return None
+
+
+def _hash_pin(pin: str) -> str:
+    return hash_password(pin)
+
+
+@router.post("/pin", status_code=201)
+def set_pin(body: PinIn, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    user.profile_pin_hash = _hash_pin(body.pin)
+    db.commit()
+    audit(db, user_id=user.id, action="auth.pin_set", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return {"pin_set": True}
+
+
+@router.post("/pin/verify")
+def verify_pin(body: PinVerifyIn, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if not user.profile_pin_hash:
+        raise HTTPException(status_code=400, detail="No profile PIN is set.")
+    ok = verify_password(body.pin, user.profile_pin_hash)
+    return {"ok": ok}
+
+
+@router.delete("/pin", status_code=204)
+def clear_pin(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    user.profile_pin_hash = None
+    db.commit()
+    audit(db, user_id=user.id, action="auth.pin_clear", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return None

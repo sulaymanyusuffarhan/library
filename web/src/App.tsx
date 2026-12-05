@@ -7,6 +7,7 @@ import SearchPage from "./pages/Search";
 import Detail from "./pages/Detail";
 import Watch from "./pages/Watch";
 import Live from "./pages/Live";
+import TvGuide from "./pages/TvGuide";
 import Premium from "./pages/Premium";
 import Account from "./pages/Account";
 import Auth from "./pages/Auth";
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="/title/:slug" element={<Detail />} />
           <Route path="/watch/:slug" element={<Watch />} />
           <Route path="/live/:kind(tv|radio)?" element={<Live />} />
+          <Route path="/tv-guide" element={<TvGuide />} />
           <Route path="/premium" element={<Premium />} />
           <Route path="/account" element={<Account />} />
           <Route path="/login" element={<Auth mode="login" />} />

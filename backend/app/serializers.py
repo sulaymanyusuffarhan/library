@@ -119,6 +119,9 @@ def user_dto(db: Session, user: User) -> dict:
         "roles": list(roles),
         "last_login_at": _iso(user.last_login_at),
         "created_at": _iso(user.created_at),
+        "date_of_birth": user.date_of_birth.isoformat() if user.date_of_birth else None,
+        "mobile": user.mobile or None,
+        "pin_set": bool(user.profile_pin_hash),
     }
 
 

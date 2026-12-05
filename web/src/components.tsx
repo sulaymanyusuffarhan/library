@@ -10,6 +10,7 @@ const NAV_SECTIONS: Array<{ to: string; key: any }> = [
   { to: "/browse/movie", key: "movies" },
   { to: "/browse/tv_series", key: "tv_series" },
   { to: "/live/tv", key: "live_tv" },
+  { to: "/tv-guide", key: "tvGuide" },
   { to: "/live/radio", key: "live_radio" },
   { to: "/browse/sports", key: "sports" },
   { to: "/browse/entertainment", key: "entertainment" },
