@@ -75,6 +75,9 @@ cd backend && alembic upgrade head
 TBMAX_SEED_PASSWORD='YourStrongDevPass!' python -m scripts.seed
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
+# (optional) process queued transcode jobs; requires FFmpeg, else jobs park as 'blocked'
+python -m scripts.media_worker --once
+
 # 2. Public platform (port 5173, proxies /api to :8000)
 cd web && npm install && npm run dev
 
@@ -86,6 +89,18 @@ Seeded development accounts all use `@tbcmax.co.tz` (role-prefixed, e.g. `super.
 `archive.manager@…`, `viewer@…`) with the seed password you supplied. Realistic-looking development data
 only — never real TBC content, feeds or credentials.
 
+### Playing an uploaded video in development
+
+The archive master is **never** served to viewers. To watch a title you uploaded in the staff portal:
+
+1. In **Content & Archive → edit title**, the title must be *published* and its rights record cleared for public use,
+   then either upload a **Web playback copy** (derivatives storage, H.264 MP4 — watchable right away once published),
+   or (with FFmpeg installed) click the **transcode** button on the master's asset row and run
+   `python -m scripts.media_worker --once` to build HLS renditions.
+2. Then open the title on the public site and press **Watch** — playback is authorised by a signed, time-limited
+   token issued after a server-side entitlement check. The explanatory notice on the watch page is informational,
+   not an error.
+
 ### Windows (PowerShell) notes
 
 - Use `python` (not `python3`) to create the virtual environment: `python -m venv .venv`, then
@@ -96,6 +111,7 @@ only — never real TBC content, feeds or credentials.
   `$env:TBMAX_SEED_PASSWORD='DevOnly-Seed-2026!'; python -m scripts.seed` (or use a venv-local `.env`).
 - Run `npm run dev` inside `web/` or `admin/`, not at the repository root (there is no root package.json).
 - The API creates its own `data/` directory on first migration/run; no manual `mkdir` is needed.
+- Transcode worker (optional, needs FFmpeg): `python -m scripts.media_worker --once` (or loop with no arguments).
 
 ## Testing
 

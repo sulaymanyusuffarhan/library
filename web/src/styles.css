@@ -429,3 +429,7 @@ img { max-width: 100%; display: block; }
 .btn-icon { width: 40px; padding: 0; justify-content: center; }
 .btn-sm.btn-icon { width: 32px; }
 .theme-toggle { display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---------- watch page playback notice ---------- */
+.playback-notice { display: flex; gap: 10px; align-items: flex-start; line-height: 1.55; }
+.playback-notice .material-symbols-rounded { color: var(--accent); flex: 0 0 auto; margin-top: 1px; }

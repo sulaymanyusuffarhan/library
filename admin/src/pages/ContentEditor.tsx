@@ -22,6 +22,7 @@ interface ContentDetail {
   poster_asset_id?: number | null; backdrop_asset_id?: number | null;
   rights: { status: string; publicly_permitted?: boolean } | null;
 }
+interface JobItem { id: number; asset_id: number; profile: string; status: string; error: string | null }
 interface FormState {
   slug: string; title: string; title_sw: string; alternative_title: string;
   synopsis: string; synopsis_sw: string; category: string; year: string;
@@ -104,6 +105,8 @@ export default function ContentEditor({ me }: { me: Me }) {
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [videoClass, setVideoClass] = useState<"masters" | "derivatives">("masters");
+  const [jobs, setJobs] = useState<Record<number, JobItem[]>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const flash = useCallback((ok: boolean, text: string) => {
@@ -113,12 +116,26 @@ export default function ContentEditor({ me }: { me: Me }) {
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
+  const loadJobs = useCallback(async (list: AssetItem[]) => {
+    const videos = list.filter((a) => a.kind === "video");
+    const entries = await Promise.all(videos.map(async (a) => {
+      try {
+        const res = await api.get<{ items: JobItem[] }>(`/media/jobs?asset_id=${a.id}&page_size=5`);
+        return [a.id, res.items] as const;
+      } catch {
+        return [a.id, [] as JobItem[]] as const;
+      }
+    }));
+    setJobs(Object.fromEntries(entries));
+  }, []);
+
   const loadAssets = useCallback(async (id: number) => {
     try {
       const res = await api.get<{ items: AssetItem[] }>(`/media/assets?content_id=${id}&page_size=50`);
       setAssets(res.items);
+      loadJobs(res.items);
     } catch { /* asset list is advisory */ }
-  }, []);
+  }, [loadJobs]);
 
   useEffect(() => { api.get<Array<{ code: string; name: string }>>("/admin/collections").then(setCollections).catch(() => {}); }, []);
 
@@ -178,11 +195,13 @@ export default function ContentEditor({ me }: { me: Me }) {
     const isVideo = kind === "video";
     setUploading(kind);
     try {
+      const classFor = isVideo ? videoClass : "artifacts";
+      const isMaster = isVideo && videoClass === "masters";
       const formData = new FormData();
       formData.append("file", file);
       formData.append("content_id", String(itemId));
-      formData.append("is_master", String(isVideo));
-      formData.append("storage_class", isVideo ? "masters" : "artifacts");
+      formData.append("is_master", String(isMaster));
+      formData.append("storage_class", classFor);
       const asset = await api.upload<AssetItem>("/media/assets", formData);
       if (kind === "poster" || kind === "backdrop") {
         const patch = kind === "poster" ? { poster_asset_id: asset.id } : { backdrop_asset_id: asset.id };
@@ -190,11 +209,22 @@ export default function ContentEditor({ me }: { me: Me }) {
         if (kind === "poster") setPosterId(asset.id); else setBackdropId(asset.id);
       }
       await loadAssets(itemId);
-      flash(true, `${isVideo ? "Master" : kind === "poster" ? "Poster" : "Backdrop"} uploaded: ${asset.filename}`);
+      flash(true, `${isVideo ? (videoClass === "masters" ? "Master" : "Web playback copy") : kind === "poster" ? "Poster" : "Backdrop"} uploaded: ${asset.filename}`);
     } catch (e) {
       flash(false, e instanceof Error ? e.message : String(e));
     } finally {
       setUploading(null);
+    }
+  }
+
+  async function enqueueTranscode(a: AssetItem) {
+    try {
+      const res = await api.post<{ enqueued: Array<{ id: number; profile: string; status: string }> }>(
+        `/media/assets/${a.id}/transcode`, {});
+      flash(true, `Enqueued ${res.enqueued.length} transcode job(s): ${res.enqueued.map((j) => j.profile).join(", ")}`);
+      await loadAssets(itemId!);
+    } catch (e) {
+      flash(false, e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -450,28 +480,63 @@ export default function ContentEditor({ me }: { me: Me }) {
           </section>
 
           <section className="editor-section" aria-labelledby="sec-master">
-            <h3 id="sec-master"><Icon name="video_file" size={18} /> Master / source file</h3>
-            <Dropzone icon="upload_file" title="Upload master video" hint="MP4, MOV, MKV, MXF, TS, AVI, WebM · stored to preservation storage"
+            <h3 id="sec-master"><Icon name="video_file" size={18} /> Video files</h3>
+
+            <div className="field" style={{ marginBottom: 10 }}>
+              <label htmlFor="videoclass">Upload as</label>
+              <select id="videoclass" className="input" value={videoClass} onChange={(e) => setVideoClass(e.target.value as "masters" | "derivatives")}>
+                <option value="masters">Master — immutable archive (preservation storage)</option>
+                <option value="derivatives">Web playback copy — H.264 MP4 (derivatives storage)</option>
+              </select>
+              <div className="muted" style={{ fontSize: 11, marginTop: 6, lineHeight: 1.5 }}>
+                {videoClass === "masters"
+                  ? "Archive master. Never served to viewers. Use Transcode to generate playable HLS once FFmpeg is available on the media worker."
+                  : "A separate, browser-playable copy (derivatives storage). Viewers can watch it once the title is published and rights are cleared — useful until transcode runs. Not a replacement for the archive master."}
+              </div>
+            </div>
+            <Dropzone icon="upload_file" title={videoClass === "masters" ? "Upload master video" : "Upload web playback copy"}
+              hint="MP4, MOV, MKV, MXF, TS, AVI, WebM"
               accept=".mp4,.mov,.mkv,.ts,.m2ts,.mxf,.avi,.webm,video/*" disabled={!itemId || !canUpload}
               busy={uploading === "video"} onFile={(f) => uploadAsset(f, "video")} />
+
             <div className="asset-list" style={{ marginTop: 12 }}>
               {assets.length === 0 && <p className="muted" style={{ fontSize: 12, margin: "6px 2px" }}>No assets linked to this title yet.</p>}
               {assets.map((a) => (
-                <div className="asset-item" key={a.id}>
-                  <div className="asset-kind"><Icon name={KINDS[a.kind] ?? "draft"} size={20} /></div>
-                  <div className="asset-meta">
-                    <div className="asset-name" title={a.filename}>{a.filename}</div>
-                    <div className="asset-sub">{a.kind} · {a.storage_class}{a.is_master ? " · master" : ""} · {fmtBytes(a.size_bytes)}{a.width && a.height ? ` · ${a.width}×${a.height}` : ""}</div>
+                <div key={a.id}>
+                  <div className="asset-item">
+                    <div className="asset-kind"><Icon name={KINDS[a.kind] ?? "draft"} size={20} /></div>
+                    <div className="asset-meta">
+                      <div className="asset-name" title={a.filename}>{a.filename}</div>
+                      <div className="asset-sub">
+                        {a.kind} · {a.storage_class}{a.is_master ? " · master" : ""} · {fmtBytes(a.size_bytes)}
+                        {a.width && a.height ? ` · ${a.width}×${a.height}` : ""}
+                        {a.kind === "video" && a.storage_class === "derivatives" && <span className="badge badge-green" style={{ marginLeft: 6 }}>watchable</span>}
+                        {a.kind === "video" && a.storage_class === "masters" && <span className="badge badge-grey" style={{ marginLeft: 6 }}>archive</span>}
+                      </div>
+                    </div>
+                    {a.kind === "video" && hasPerm(me, "asset.process") && (
+                      <button className="btn btn-ghost btn-icon btn-sm" title="Enqueue HLS transcode" aria-label={`Transcode ${a.filename} to HLS`} onClick={() => enqueueTranscode(a)}>
+                        <Icon name="settings_input_component" size={18} />
+                      </button>
+                    )}
+                    {hasPerm(me, "asset.delete") && (
+                      <button className="btn btn-ghost btn-icon btn-sm" title="Delete asset" aria-label={`Delete ${a.filename}`} onClick={() => removeAsset(a)}>
+                        <Icon name="delete" size={18} />
+                      </button>
+                    )}
                   </div>
-                  {hasPerm(me, "asset.delete") && (
-                    <button className="btn btn-ghost btn-icon btn-sm" title="Delete asset" aria-label={`Delete ${a.filename}`} onClick={() => removeAsset(a)}>
-                      <Icon name="delete" size={18} />
-                    </button>
+                  {(jobs[a.id] ?? []).length > 0 && (
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", padding: "6px 8px 2px" }}>
+                      {(jobs[a.id] ?? []).slice(0, 4).map((j) => (
+                        <span key={j.id} className={`badge ${j.status === "succeeded" ? "badge-green" : j.status === "failed" || j.status === "blocked" ? "badge-red" : "badge-blue"}`}
+                          title={j.error ?? ""}>{j.profile}: {j.status}</span>
+                      ))}
+                    </div>
                   )}
                 </div>
               ))}
             </div>
-            <p className="audit-note"><Icon name="info" size={16} /> Masters are immutable once ingested — verify from the preservation registry, never overwrite.</p>
+            <p className="audit-note"><Icon name="info" size={16} /> Masters are immutable once ingested. Viewers never stream the master — they get HLS renditions produced by transcode jobs (needs FFmpeg on the media worker) or a web playback copy you upload here.</p>
           </section>
         </div>
       </div>

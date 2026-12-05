@@ -48,6 +48,8 @@ export default function Watch() {
   if (item.loading) return <Loading />;
   const d = item.data;
 
+  const premiumish = tokenError ? /premium|subscription|purchase|package/i.test(tokenError) : false;
+
   return (
     <div className="container" style={{ paddingTop: 24 }}>
       <h1 style={{ fontSize: 22, margin: "0 0 4px" }}>{d ? localizedTitle(d, lang) : slug}</h1>
@@ -59,25 +61,32 @@ export default function Watch() {
         {tokenError ? (
           <>
             <Icon name="lock" size={44} />
-            <div className="player-note">{tokenError}</div>
-            <Link className="btn btn-primary btn-sm" to="/premium">{t("subscribe")}</Link>
+            <div className="player-note" style={{ fontWeight: 600 }}>{tokenError}</div>
+            <div className="player-note">{t("playbackDeniedHint")}</div>
+            <div style={{ display: "flex", gap: 10 }}>
+              {premiumish && <Link className="btn btn-primary btn-sm" to="/premium">{t("subscribe")}</Link>}
+              <Link className="btn btn-ghost btn-sm" to={`/title/${slug}`}>{t("backHome")}</Link>
+            </div>
           </>
         ) : tokenData?.playlist_url ? (
-          <video controls poster="" src={tokenData.playlist_url} />
+          <video key={tokenData.playlist_url} controls poster="" src={tokenData.playlist_url} preload="metadata" />
         ) : tokenData ? (
           <>
             <Icon name="signal_disconnected" size={44} />
-            <div className="player-note">{t("playError")}</div>
+            <div className="player-note" style={{ fontWeight: 600 }}>{t("playbackUnavailableTitle")}</div>
+            <div className="player-note">{t("playbackUnavailableHint")}</div>
           </>
         ) : (
           <Icon name="hourglass_top" size={44} />
         )}
       </div>
 
-      <div className="notice" style={{ marginTop: 16 }}>
-        Playback is authorised by a signed, time-limited token issued only after a server-side
-        entitlement check (publication status + rights + subscription/purchase + device limits).
-        {params.get("ep") ? ` Episode ${params.get("ep")}.` : ""}
+      <div className="notice playback-notice" role="note">
+        <Icon name="verified_user" size={18} />
+        <span>
+          <strong>{t("playbackNoticeTitle")}.</strong> {t("playbackNotice")}
+          {params.get("ep") ? ` — Episode ${params.get("ep")}.` : ""}
+        </span>
       </div>
     </div>
   );
