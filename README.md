@@ -86,6 +86,17 @@ Seeded development accounts all use `@tbcmax.co.tz` (role-prefixed, e.g. `super.
 `archive.manager@…`, `viewer@…`) with the seed password you supplied. Realistic-looking development data
 only — never real TBC content, feeds or credentials.
 
+### Windows (PowerShell) notes
+
+- Use `python` (not `python3`) to create the virtual environment: `python -m venv .venv`, then
+  `.venv\Scripts\Activate.ps1`. If script execution is blocked, run
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once first.
+- `source .venv/bin/activate` is bash-only; the PowerShell equivalent is `.venv\Scripts\Activate.ps1`.
+- Set environment variables inline with `$env:`, e.g.
+  `$env:TBMAX_SEED_PASSWORD='DevOnly-Seed-2026!'; python -m scripts.seed` (or use a venv-local `.env`).
+- Run `npm run dev` inside `web/` or `admin/`, not at the repository root (there is no root package.json).
+- The API creates its own `data/` directory on first migration/run; no manual `mkdir` is needed.
+
 ## Testing
 
 ```bash

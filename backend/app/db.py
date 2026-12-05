@@ -1,6 +1,8 @@
 """Database engine/session management (SQLAlchemy 2.x)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -19,8 +21,11 @@ def get_engine():
         kwargs = {"pool_pre_ping": True, "future": True}
         if url.startswith("sqlite"):
             kwargs["connect_args"] = {"check_same_thread": False}
-            if ":memory:" in url or url.endswith(".db"):
-                pass
+            if ":memory:" not in url:
+                db_path = url.replace("sqlite:///", "", 1)
+                parent = Path(db_path).parent
+                if str(parent) not in ("", "."):
+                    parent.mkdir(parents=True, exist_ok=True)
             _engine = create_engine(url, **kwargs)
 
             @event.listens_for(_engine, "connect")
