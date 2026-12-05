@@ -15,7 +15,7 @@ from sqlalchemy import engine_from_config, pool
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.config import get_settings  # noqa: E402
+from app.config import ensure_dirs, get_settings  # noqa: E402
 from app.models import Base  # noqa: E402
 
 config = context.config
@@ -23,7 +23,9 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Override sqlalchemy.url from application settings (never hardcoded here).
-config.set_main_option("sqlalchemy.url", get_settings().DATABASE_URL)
+_settings = get_settings()
+ensure_dirs(_settings)  # fresh checkouts lack the gitignored ./data directory
+config.set_main_option("sqlalchemy.url", _settings.DATABASE_URL)
 target_metadata = Base.metadata
 
 
