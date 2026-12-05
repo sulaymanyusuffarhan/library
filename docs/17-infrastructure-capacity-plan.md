@@ -85,6 +85,18 @@ Before any concurrency claim is published:
 3. Record results in [docs/23](23-test-reports.md) with dated evidence; only then can a "maximum
    concurrent" statement be made — or the architecture revised (more edge caching, higher ladders).
 
+## Measured smoke data (2026-12-05, development sandbox)
+
+Local 2 vCPU / 3.8 GB run; SQLite; no CDN — evidence of test tooling, not a capacity certification.
+
+| Endpoint | Requests | Concurrency | Throughput | p95 | Errors |
+|---|---:|---:|---:|---:|---:|
+| `/api/v1/health` | 120 | 12 | 58.33 rps | 288 ms | 0 |
+| `/api/v1/catalog/channels` | 60 | 6 | 56.28 rps | 149 ms | 0 |
+
+The gap to Scenario A (~50 rps API reads plus ~200 rps heartbeats plus token/auth traffic) is credible on
+paper, but until staging ramp measurements exist no production concurrency number may be stated.
+
 ## Decision rules
 
 - Add capacity when measured utilisation exceeds 65% sustained — not on forecast.

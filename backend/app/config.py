@@ -51,6 +51,12 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:5174"
 
+    # Phase 6 security gate: ordinary viewers are unaffected; privileged staff
+    # must complete TOTP MFA before a session is issued.
+    MFA_ENFORCE_FOR_PRIVILEGED: bool = True
+    METRICS_TOKEN: str = ""
+    BACKUP_VERIFY_ON_START: bool = False
+
     @property
     def is_production(self) -> bool:
         return self.APP_ENV == "production"

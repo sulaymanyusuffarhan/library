@@ -1,6 +1,6 @@
 # TBC MAX — System Architecture
 
-**Status:** v1.0 (Phase 1 baseline) · **Jurisdiction:** Tanzania (e-GA-approved hosting only)
+**Status:** v1.1 (Phase 5/6 update) · **Jurisdiction:** Tanzania (e-GA-approved hosting only)
 
 ## 1. Context
 
@@ -37,6 +37,13 @@ flowchart LR
         end
     end
 
+    subgraph Live["Live plane (Phase 5)"]
+        FEED[TBC Broadcast Ops
+authorised HLS feeds]
+        CHK[check-feed probes
+ChannelHealthCheck rows]
+    end
+
     subgraph DR["Secondary DR environment (Tanzania)"]
         DBR[(DB replica / restore target)]
         DBK[(Media replica / restore target)]
@@ -54,6 +61,7 @@ flowchart LR
     WORK --> PG & MINIO
     API <-->|callbacks, webhooks| PAY
     API <--> ADS
+    FEED --> CHK --> API
     MON --> API & PG & MINIO & WORK
     BKU --> PG & MINIO
     PG -.replication.-> DBR
@@ -65,7 +73,7 @@ flowchart LR
 | App | Path | Audience | Notes |
 |---|---|---|---|
 | Public streaming platform | `web/` | Viewers | React+TS SPA; shelves, search, detail, watch, account |
-| Staff portal (archive + business) | `admin/` | TBC staff | RBAC-separated modules; archive workflow + business admin; deployed as one app (ADR-011), network boundaries enforceable at proxy |
+| Staff portal (archive + business) | `admin/` | TBC staff | RBAC-separated modules; archive workflow + business admin; deployed as one app (ADR-011), network boundaries enforceable at proxy; TOTP MFA gate for staff |
 | API backend | `backend/` | Both + workers | FastAPI, single codebase, permission-scoped routers |
 
 ## 3. Infrastructure zones (per specification Part G)
@@ -112,7 +120,7 @@ Entitlement is enforced **server-side only**; the UI merely reflects `can_play`.
 
 ## 6. Security architecture (summary — full detail Phase 6)
 
-- **AuthN:** bcrypt; JWT access (30 min) + revocable refresh sessions; MFA (TOTP) required for privileged roles before go-live; rate-limited auth endpoints; strong password policy.
+- **AuthN:** bcrypt; JWT access (30 min) + revocable refresh sessions; staff TOTP MFA enforced (all staff roles receive an enrollment/challenge instead of a session); rate-limited auth endpoints; strong password policy.
 - **AuthZ:** DB-driven RBAC, 15 roles, ~40 permission codenames; every mutating endpoint declares `require_permission(...)`; public content visibility filtered in the query layer (published + rights-active only).
 - **Data:** TLS in transit; at-rest encryption via storage/DB-level encryption in approved environment; secrets only via environment/secret store — none in the repository; no raw card data ever stored (adapter payloads minimised and tokenised by provider reference).
 - **Audit:** append-only `audit_logs` for all admin mutations (actor, action, entity, before/after summary, IP, timestamp).
@@ -145,3 +153,24 @@ Transcoding throughput: 1 worker ≈ N× realtime on 4 vCPU (measure in Phase 6)
 | Search | SQL indexed | PG FTS → OpenSearch if justified | OpenSearch approval |
 | Monitoring | /health, structured logs | Prometheus + Grafana + logs | — |
 | Packaging | Dockerfiles + Compose | K8s only if justified | — |
+
+
+## Live plane (Phase 5)
+
+```mermaid
+flowchart TB
+    ENC[TBC encoder/origin
+supplied by Broadcast Ops] -->|authorised HTTPS HLS| CHK[staff check-feed probe]
+    CHK -->|result persisted| HCH[(channel_health_checks)]
+    CHK -->|healthy only| ON[Channel: online]
+    ENC --> VIEW[HLS.js player
+tokenless live stream URL]
+    VIEW --> HB[playback session heartbeat]
+    HB --> MON[Fresh-session count 90s]
+    MON --> ADM[Staff health panel + /metrics]
+```
+
+- Public catalogue lists the six TBC stations but hides HLS URLs until a channel is active, configured and healthy.
+- Feed probes are HTTP(S) only, no userinfo, no redirects to file/localhost; every probe is persisted.
+- Live playback is intentionally not behind playback tokens (broadcaster feeds are public station streams), but viewer sessions are recorded for monitoring; rights-restricted viewing is untouched.
+- Deployment approval for live operations remains gated on Broadcast Ops sign-off (docs/28, docs/29).

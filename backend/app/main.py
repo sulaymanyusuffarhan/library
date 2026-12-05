@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import ensure_dirs, get_settings
 from .db import get_sessionmaker, init_db
+from .metrics import render_metrics
 from .routers import (admin_content, ads, auth, billing, catalog, licensing, media,
                       ops, payments, playback, users)
 
@@ -89,6 +90,24 @@ def create_app() -> FastAPI:
     # ---- routers ----
     for mod in (auth, users, catalog, admin_content, media, billing, payments, ads, licensing, ops, playback):
         app.include_router(mod.router, prefix="/api/v1")
+
+    @app.get("/metrics", tags=["ops"], include_in_schema=False)
+    def metrics(request: Request):
+        import hmac
+
+        settings = get_settings()
+        expected = settings.METRICS_TOKEN
+        if not expected:
+            raise StarletteHTTPException(status_code=404, detail="Metrics endpoint is disabled.")
+        offered = request.headers.get("x-metrics-token")
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            offered = auth[7:].strip()
+        if not offered or not hmac.compare_digest(offered, expected):
+            raise StarletteHTTPException(status_code=403, detail="Metrics token rejected.")
+        from fastapi.responses import PlainTextResponse
+        body, _ = render_metrics()
+        return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")
 
     @app.get("/api/v1/health", tags=["ops"])
     def health():

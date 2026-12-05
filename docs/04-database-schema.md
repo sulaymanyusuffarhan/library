@@ -3,7 +3,7 @@
 **Source of truth:** SQLAlchemy models in `backend/app/models.py`; migrations via Alembic in `backend/alembic/`.
 **RDBMS:** PostgreSQL 16 (production) · SQLite (dev/test). All money stored as integer TZS minor units where applicable + ISO currency code; all timestamps UTC.
 
-## 1. Core ERD (Phase 1–2 scope)
+## 1. Core ERD (Phase 1–6 scope)
 
 ```mermaid
 erDiagram
@@ -12,6 +12,7 @@ erDiagram
     ROLE ||--o{ ROLE_PERMISSION : has
     PERMISSION ||--o{ ROLE_PERMISSION : defines
     USER ||--o{ AUTH_SESSION : "refresh tokens"
+    USER ||--o| MFA_CREDENTIAL : "TOTP staff MFA"
     USER ||--o{ DEVICE : owns
     USER ||--o{ FAVOURITE : marks
     USER ||--o{ VIEWING_HISTORY : watches
@@ -35,6 +36,7 @@ erDiagram
     MEDIA_ASSET ||--o{ TRANSCODE_JOB : processed_by
     COLLECTION ||--o{ CONTENT_ITEM : groups
     CHANNEL ||--o{ SCHEDULE_ENTRY : "EPG of"
+    CHANNEL ||--o{ CHANNEL_HEALTH_CHECK : monitored_by
     ADVERTISER ||--o{ CAMPAIGN : funds
     CAMPAIGN ||--o{ AD_CREATIVE : serves
     TRANSACTION ||--o| PURCHASE : fulfils
@@ -53,6 +55,7 @@ erDiagram
 | `role_permissions`, `user_roles` | Joins | composite PKs, cascade deletes |
 | `auth_sessions` | Refresh-token sessions | jti unique, user_id, expires_at, revoked_at, ip, user_agent — enables revocation & session monitoring |
 | `devices` | Device registry for limits | user_id, fingerprint, platform, last_seen_at |
+| `mfa_credentials` | TOTP enrolment for staff | user_id unique, secret (opaque), enabled, enrolled_at, last_used_at |
 | `audit_logs` | Append-only admin trail | user_id, action, entity_type, entity_id, detail (JSON), ip_address, created_at |
 
 ### Catalogue & archive
@@ -76,8 +79,9 @@ erDiagram
 ### Live
 | Table | Purpose |
 |---|---|
-| `channels` | TV/radio; slug, type, logo_url, stream_url/hls_url (nullable), stream_status (`offline`/`online`/`error`), audio_bitrates — **activated only when an authorised feed exists** |
-| `schedule_entries` | EPG / now playing | channel_id, title, start_at, end_at |
+| `channels` | TBC 1, TBC 2, TBC Safari, TBC Taifa, Bongo FM, TBC International; slug, kind, logo_url, hls_url (nullable), stream_status (`offline`/`online`/`error`), audio_bitrates — **activated only when an authorised feed exists and passes a check** |
+| `schedule_entries` | EPG / now playing | channel_id, title, description, start_at, end_at; mutations audited; overlapping blocks rejected |
+| `channel_health_checks` | Append-only feed monitoring | channel_id, status, reason, latency_ms, http_status, checked_by, checked_at |
 
 ### Commercial
 | Table | Purpose |
@@ -95,7 +99,7 @@ erDiagram
 | Table | Purpose |
 |---|---|
 | `favourites`, `viewing_history` | Per-user; history stores position_seconds (continue watching) |
-| `playback_sessions` | content, device, quality, started/ended, errors — feeds analytics & billing reconciliation |
+| `playback_sessions` | content/channel, device, quality, started/last_heartbeat/ended, errors, rebuffer_seconds — feeds analytics, billing reconciliation and 90-second live concurrency |
 
 ## 3. Data governance
 

@@ -12,10 +12,10 @@ from ..audit import audit
 from ..config import get_settings
 from ..db import get_db
 from ..deps import auth_limiter, client_ip, get_current_user, get_db as _gdb, user_roles
-from ..models import AuthSession, Device, Role, User, UserRole, utcnow
-from ..security import (create_access_token, decode_access_token, hash_password,
-                        hash_token, new_refresh_token, refresh_expiry, validate_password_policy,
-                        verify_password)
+from ..models import AuthSession, Device, MfaCredential, Role, User, UserRole, utcnow
+from ..security import (create_access_token, create_mfa_token, decode_access_token, decode_mfa_token,
+                        generate_totp_secret, hash_password, hash_token, new_refresh_token,
+                        otpauth_url, refresh_expiry, validate_password_policy, verify_password, verify_totp)
 from ..serializers import user_dto
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -30,6 +30,16 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
+    totp_code: str | None = Field(default=None, pattern=r"^\d{6}$")
+
+
+class MfaChallengeIn(BaseModel):
+    mfa_token: str
+    totp_code: str = Field(pattern=r"^\d{6}$")
+
+
+class MfaEnrollIn(BaseModel):
+    mfa_token: str
 
 
 class RefreshIn(BaseModel):
@@ -48,15 +58,25 @@ class DeviceIn(BaseModel):
     fingerprint: str = Field(default="", max_length=120)
 
 
-def _issue_session(db: Session, user: User, request: Request) -> dict:
+def _issue_session(db: Session, user: User, request: Request, *, mfa: bool = False) -> dict:
     roles = [r.name for r in user_roles(db, user)]
-    access, _exp = create_access_token(user.id, roles)
+    access, _exp = create_access_token(user.id, roles, mfa=mfa)
     refresh = new_refresh_token()
     db.add(AuthSession(user_id=user.id, token_hash=hash_token(refresh), expires_at=refresh_expiry(),
                        ip_address=client_ip(request), user_agent=request.headers.get("user-agent", "")[:300]))
     db.commit()
     return {"access_token": access, "token_type": "bearer", "refresh_token": refresh,
             "expires_in_minutes": get_settings().ACCESS_TOKEN_TTL_MINUTES, "user": user_dto(db, user)}
+
+
+def _privileged_roles(db: Session, user: User) -> list[str]:
+    # Every staff role is privileged; only public_viewer/premium_subscriber are exempt.
+    exempt = {"public_viewer", "premium_subscriber"}
+    return sorted({r.name for r in user_roles(db, user)} - exempt) if user.is_staff else []
+
+
+def _requires_mfa(db: Session, user: User) -> bool:
+    return get_settings().MFA_ENFORCE_FOR_PRIVILEGED and bool(_privileged_roles(db, user))
 
 
 def _get_viewer_role(db: Session) -> Role:
@@ -94,11 +114,91 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account suspended. Contact TBC support.")
+    mfa_required = _requires_mfa(db, user)
+    credential = db.execute(select(MfaCredential).where(MfaCredential.user_id == user.id)).scalars().first()
+    if mfa_required:
+        if credential is None or not credential.enabled:
+            return {"mfa_enrollment_required": True, "mfa_token": create_mfa_token(user.id, purpose="enroll"),
+                    "message": "MFA enrolment is required for staff roles before a session can be issued."}
+        if not body.totp_code:
+            return {"mfa_required": True, "mfa_token": create_mfa_token(user.id, purpose="challenge")}
+        if not verify_totp(credential.secret, body.totp_code):
+            audit(db, user_id=user.id, action="auth.mfa_failed", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+            db.commit()
+            raise HTTPException(status_code=401, detail="Invalid authenticator code.")
+        credential.last_used_at = utcnow()
     user.last_login_at = utcnow()
     db.commit()
-    audit(db, user_id=user.id, action="auth.login", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    audit(db, user_id=user.id, action="auth.login", entity_type="user", entity_id=user.id, ip_address=client_ip(request),
+          detail={"mfa": mfa_required})
     db.commit()
-    return _issue_session(db, user, request)
+    return _issue_session(db, user, request, mfa=mfa_required)
+
+
+@router.post("/mfa/challenge")
+def mfa_challenge(body: MfaChallengeIn, request: Request, db: Session = Depends(get_db)):
+    payload = decode_mfa_token(body.mfa_token, purpose="challenge")
+    if payload is None:
+        raise HTTPException(status_code=401, detail="MFA challenge expired or invalid.")
+    user = db.get(User, int(payload["sub"]))
+    credential = db.execute(select(MfaCredential).where(MfaCredential.user_id == user.id)).scalars().first() if user else None
+    if user is None or not user.is_active or credential is None or not credential.enabled:
+        raise HTTPException(status_code=401, detail="MFA credential unavailable.")
+    if not verify_totp(credential.secret, body.totp_code):
+        raise HTTPException(status_code=401, detail="Invalid authenticator code.")
+    credential.last_used_at = utcnow()
+    user.last_login_at = utcnow()
+    db.commit()
+    audit(db, user_id=user.id, action="auth.mfa_challenge", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return _issue_session(db, user, request, mfa=True)
+
+
+@router.post("/mfa/enroll")
+def mfa_enroll(body: MfaEnrollIn, request: Request, db: Session = Depends(get_db)):
+    # Accepts the short-lived enrolment token issued only after password verification.
+    token = body.mfa_token
+    payload = decode_mfa_token(token, purpose="enroll")
+    if payload is None:
+        raise HTTPException(status_code=401, detail="MFA enrolment token expired or invalid.")
+    user = db.get(User, int(payload["sub"]))
+    if user is None or not user.is_active or not _requires_mfa(db, user):
+        raise HTTPException(status_code=403, detail="MFA self-enrolment is for active staff roles only.")
+    credential = db.execute(select(MfaCredential).where(MfaCredential.user_id == user.id)).scalars().first()
+    if credential and credential.enabled:
+        raise HTTPException(status_code=409, detail="MFA is already enabled for this account.")
+    secret = generate_totp_secret()
+    if credential is None:
+        credential = MfaCredential(user_id=user.id, secret=secret, enabled=False)
+        db.add(credential)
+    else:
+        credential.secret = secret
+        credential.enabled = False
+    db.commit()
+    audit(db, user_id=user.id, action="auth.mfa_enroll_start", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return {"secret": secret, "otpauth_url": otpauth_url(secret, user.email), "issuer": "TBC MAX", "account": user.email}
+
+
+@router.post("/mfa/enable")
+def mfa_enable(body: MfaChallengeIn, request: Request, db: Session = Depends(get_db)):
+    payload = decode_mfa_token(body.mfa_token, purpose="enroll")
+    if payload is None:
+        raise HTTPException(status_code=401, detail="MFA enrolment token expired or invalid.")
+    user = db.get(User, int(payload["sub"]))
+    credential = db.execute(select(MfaCredential).where(MfaCredential.user_id == user.id)).scalars().first() if user else None
+    if user is None or credential is None:
+        raise HTTPException(status_code=404, detail="Start MFA enrolment before enabling it.")
+    if not verify_totp(credential.secret, body.totp_code):
+        raise HTTPException(status_code=401, detail="Invalid authenticator code.")
+    credential.enabled = True
+    credential.enrolled_at = utcnow()
+    credential.last_used_at = utcnow()
+    user.mfa_enabled = True
+    db.commit()
+    audit(db, user_id=user.id, action="auth.mfa_enabled", entity_type="user", entity_id=user.id, ip_address=client_ip(request))
+    db.commit()
+    return _issue_session(db, user, request, mfa=True)
 
 
 @router.post("/refresh")

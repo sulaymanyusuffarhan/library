@@ -62,3 +62,15 @@ Format: each ADR records context, decision, status and consequences. Statuses: A
 ## ADR-012 — Containerisation & orchestration: Docker Compose first; Kubernetes only when justified
 **Status:** Accepted
 **Decision:** Dockerfiles + Compose for dev/staging/prod-single-node; Kubernetes deferred until measured concurrency/storage requirements justify it (per spec instruction to avoid premature distributed complexity). DR site uses the same Compose topology with replica/backup restore runbooks.
+
+## ADR-013 — Phase 5 live plane: feeds stay offline until probed healthy; public hides HLS URLs
+**Status:** Accepted
+**Context:** The specification requires live TV/radio but also that unavailable feeds must never be guessed or fabricated, and that public pages must not leak internal stream details before Broadcast Ops approval.
+**Decision:** `channels` rows are seeded with the six known TBC stations and remain `offline` with empty `hls_url`. Staff set a candidate URL (status resets to offline), then run a staff-only HTTP(S) probe (`/admin/channels/{id}/check-feed`). Only a healthy probe persists status=`online` and a `channel_health_checks` row; failures persist status=`error`/offline evidence and never auto-recovers without another probe. The public catalogue returns HLS only for active+configured+healthy channels. Live sessions heartbeat every 30 s; 90-second fresh-heartbeat count exposed to staff/`/metrics`.
+**Consequences:** No fake "red dot", no broken players in front of viewers, full auditability of feed changes; live acceptance remains blocked until TBC supplies authorised URLs.
+
+## ADR-014 — Phase 6 operability: token-gated /metrics, staff TOTP MFA at login, smoke load tests not capacity certification
+**Status:** Accepted
+**Context:** Production readiness requires monitoring and security signals, but no Prometheus/Grafana, CDN or observability stack exists in this sandbox, and invented concurrency numbers are prohibited.
+**Decision:** Export minimal operational metrics only when `METRICS_TOKEN` is configured; token comparison is constant-time. Staff authentication never issues sessions to privileged roles until TOTP enrolment/challenge succeeds. `scripts/load_test.py` provides bounded latency/error smoke evidence only; capacity sign-off remains gated on a staging ramp.
+**Consequences:** Phase 6 "monitoring" and "performance" are demonstrable engineering artifacts, not evidence of national-scale readiness; deployment approval pack requires human signatures and production witnesses.

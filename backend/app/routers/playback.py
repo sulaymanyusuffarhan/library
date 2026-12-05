@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ..audit import audit
 from ..db import get_db
 from ..deps import client_ip, get_current_user
-from ..models import (ContentItem, Device, MediaAsset, PlaybackSession, Rendition,
+from ..models import (Channel, ContentItem, Device, MediaAsset, PlaybackSession, Rendition,
                       User, ViewingHistory, utcnow)
 from ..security import create_playback_token
 from ..serializers import asset_url
@@ -105,12 +105,31 @@ def session_start(body: SessionStartIn, request: Request, db: Session = Depends(
         if not access["can_play"]:
             raise HTTPException(status_code=403, detail=access["detail"])
         item.watch_count += 1  # real recorded consumption — drives "most watched"
+    if body.channel_id is not None:
+        channel = db.get(Channel, body.channel_id)
+        if channel is None or not channel.is_active or channel.stream_status != "online":
+            raise HTTPException(status_code=409, detail="Channel is not online.")
     session = PlaybackSession(user_id=user.id, content_id=body.content_id, channel_id=body.channel_id,
-                              device_id=body.device_id, quality=body.quality, country=body.country.lower())
+                              device_id=body.device_id, quality=body.quality, country=body.country.lower(),
+                              last_heartbeat_at=utcnow())
     db.add(session)
     db.commit()
     db.refresh(session)
     return {"session_id": session.id, "started_at": session.started_at.isoformat()}
+
+
+@router.post("/session/{session_id}/heartbeat")
+def session_heartbeat(session_id: int, body: SessionStopIn | None = None, db: Session = Depends(get_db),
+                      user: User = Depends(get_current_user)):
+    session = db.get(PlaybackSession, session_id)
+    if session is None or session.user_id != user.id or session.ended_at is not None:
+        raise HTTPException(status_code=404, detail="Session not found or already ended.")
+    session.last_heartbeat_at = utcnow()
+    if body is not None:
+        session.errors += body.errors
+        session.rebuffer_seconds += body.rebuffer_seconds
+    db.commit()
+    return {"ok": True, "last_heartbeat_at": session.last_heartbeat_at.isoformat()}
 
 
 @router.post("/session/{session_id}/stop")
@@ -121,6 +140,7 @@ def session_stop(session_id: int, body: SessionStopIn, db: Session = Depends(get
         raise HTTPException(status_code=404, detail="Session not found.")
     if session.ended_at is None:
         session.ended_at = utcnow()
+        session.last_heartbeat_at = session.ended_at
         session.errors = body.errors
         session.rebuffer_seconds = body.rebuffer_seconds
         if session.content_id:

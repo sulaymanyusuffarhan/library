@@ -41,7 +41,7 @@ def validate_password_policy(password: str) -> str | None:
     return None
 
 
-def create_access_token(user_id: int, roles: list[str]) -> tuple[str, dt.datetime]:
+def create_access_token(user_id: int, roles: list[str], *, mfa: bool = False) -> tuple[str, dt.datetime]:
     settings = get_settings()
     now = dt.datetime.now(dt.timezone.utc)
     exp = now + dt.timedelta(minutes=settings.ACCESS_TOKEN_TTL_MINUTES)
@@ -49,6 +49,7 @@ def create_access_token(user_id: int, roles: list[str]) -> tuple[str, dt.datetim
         "sub": str(user_id),
         "type": "access",
         "roles": roles,
+        "mfa": mfa,
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),
         "jti": secrets.token_hex(8),
@@ -66,6 +67,57 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
     if payload.get("type") != "access":
         return None
     return payload
+
+
+def create_mfa_token(user_id: int, *, purpose: str) -> str:
+    """Short-lived challenge/setup token. It cannot be used as an access token."""
+    settings = get_settings()
+    now = dt.datetime.now(dt.timezone.utc)
+    exp = now + dt.timedelta(minutes=10)
+    payload = {"sub": str(user_id), "type": "mfa", "purpose": purpose,
+               "iat": int(now.timestamp()), "exp": int(exp.timestamp()), "jti": secrets.token_hex(8)}
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+
+def decode_mfa_token(token: str, *, purpose: str) -> dict[str, Any] | None:
+    settings = get_settings()
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    if payload.get("type") != "mfa" or payload.get("purpose") != purpose:
+        return None
+    return payload
+
+
+def generate_totp_secret() -> str:
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+
+def _base32_decode_no_padding(secret: str) -> bytes:
+    padding = "=" * (-len(secret) % 8)
+    return base64.b32decode((secret + padding).upper())
+
+
+def totp_code(secret: str, *, at: int | None = None, period: int = 30, digits: int = 6) -> str:
+    counter = int((at if at is not None else dt.datetime.now(dt.timezone.utc).timestamp()) // period)
+    digest = hmac.new(_base32_decode_no_padding(secret), counter.to_bytes(8, "big"), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = int.from_bytes(digest[offset:offset + 4], "big") & 0x7FFFFFFF
+    return str(value % (10 ** digits)).zfill(digits)
+
+
+def verify_totp(secret: str, code: str, *, window: int = 1, at: int | None = None) -> bool:
+    if not re.fullmatch(r"\d{6}", code or ""):
+        return False
+    now = int(at if at is not None else dt.datetime.now(dt.timezone.utc).timestamp())
+    return any(hmac.compare_digest(totp_code(secret, at=now + drift * 30), code) for drift in range(-window, window + 1))
+
+
+def otpauth_url(secret: str, account: str, *, issuer: str = "TBC MAX") -> str:
+    from urllib.parse import quote
+
+    return f"otpauth://totp/{quote(issuer)}:{quote(account)}?secret={secret}&issuer={quote(issuer)}&digits=6&period=30"
 
 
 def new_refresh_token() -> str:

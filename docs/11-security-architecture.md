@@ -20,7 +20,7 @@
 | Refresh tokens | Opaque, hashed at rest (`refresh_sessions`), rotation on use, revocation on logout/suspension |
 | Logout | Revokes the refresh session server-side (tested) |
 | Rate limiting | Login/refresh/callback endpoints via `RateLimiter` (`app/rbac.py`) |
-| MFA | TOTP for privileged roles is Phase 6 pre-go-live; the identity interface is designed for Keycloak/OIDC federation (ADR-005) |
+| MFA | Staff TOTP enforced at login (enrollment/challenge before any session is issued); identity interface designed for Keycloak/OIDC federation (ADR-005) |
 
 ## Authorisation (RBAC)
 
@@ -79,4 +79,13 @@ production disables interactive API docs (`docs_url=None`).
 | Payment callback forgery | Signature verification, amount match, idempotency keys, state machine |
 | Existence probing of unpublished content | 404 not 403 for non-public content |
 | Insider tampering with financials | Append-only transactions, refund-only corrections, 7y audit log |
-| Feed spoofing of live channels | Configured-feed-only, health-checked before `online`, reset on URL change |
+| Feed spoofing of live channels | HTTP(S) probe only, no userinfo, before `online`; every probe persisted to `channel_health_checks`; URL change resets status to offline; public hides HLS URLs until healthy |
+
+
+## Phase 5/6 additions
+
+- Staff MFA: `mfa_credentials` (opaque TOTP secret, `enabled` false until confirmed), login never issues tokens to staff roles pending enrolment/challenge.
+- Metrics endpoint: `/metrics` disabled without `METRICS_TOKEN`, constant-time token comparison, exports counters only (app info, DB up, channel status counts, active live sessions); never viewer data or secrets.
+- Feed probe: scheme/host validation, userinfo rejected, evidence stored; monitoring must treat repeated `error` as an incident, not as automatic recovery.
+- Dependency evidence: bandit 0 high/medium; pip-audit clean; npm audit 0 vulnerabilities (Vite 8.4.1); remaining low findings documented.
+- This is a development-stack assessment, not an ASVS sign-off; see docs/25 and docs/28.
