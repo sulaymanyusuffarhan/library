@@ -77,6 +77,16 @@ def auth_headers(session, user: User) -> dict:
     return {"Authorization": f"Bearer {access}"}
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiters():
+    from app.deps import api_limiter, auth_limiter
+    auth_limiter._hits.clear()
+    api_limiter._hits.clear()
+    yield
+    auth_limiter._hits.clear()
+    api_limiter._hits.clear()
+
+
 @pytest.fixture()
 def db():
     reset_engine_for_tests("sqlite://")

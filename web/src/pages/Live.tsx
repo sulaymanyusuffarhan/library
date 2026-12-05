@@ -1,8 +1,10 @@
 import React from "react";
 import { useParams } from "react-router-dom";
-import { api, Channel } from "../api";
+import { api, Channel, isAuthenticated } from "../api";
 import { Loading, useFetch } from "../components";
 import { useLang } from "../i18n";
+
+const HlsPlayer = React.lazy(() => import("../components/HlsPlayer"));
 
 interface ChannelsResponse { items: Channel[] }
 interface ScheduleResponse { channel: Channel; schedule: Array<{ title: string; description: string; start_at: string; end_at: string }> }
@@ -10,15 +12,70 @@ interface ScheduleResponse { channel: Channel; schedule: Array<{ title: string; 
 export default function Live() {
   const { kind = "tv" } = useParams();
   const { t } = useLang();
-  const data = useFetch<ChannelsResponse>(() => api.get(`/catalog/channels?kind=${kind === "radio" ? "radio" : "tv"}`), [kind]);
   const [selected, setSelected] = React.useState<number | null>(null);
+  const [playingId, setPlayingId] = React.useState<number | null>(null);
+  const [sessionId, setSessionId] = React.useState<number | null>(null);
+  const [errors, setErrors] = React.useState(0);
+  const [message, setMessage] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const errorsRef = React.useRef(0);
+  const sessionRef = React.useRef<number | null>(null);
+  React.useEffect(() => { errorsRef.current = errors; }, [errors]);
+  React.useEffect(() => { sessionRef.current = sessionId; }, [sessionId]);
+
+  const data = useFetch<ChannelsResponse>(() => api.get(`/catalog/channels?kind=${kind === "radio" ? "radio" : "tv"}`), [kind]);
   const schedule = useFetch<ScheduleResponse>(
     () => selected ? api.get(`/catalog/channels/${data.data?.items.find((c) => c.id === selected)?.slug ?? ""}/schedule`) : Promise.reject(new Error("")),
     [selected, data.data]
   );
 
   const channels = data.data?.items ?? [];
-  const active = channels.find((c) => c.id === selected) ?? channels.find((c) => c.stream_status === "online") ?? null;
+  const active = channels.find((c) => c.id === (playingId ?? selected)) ?? channels.find((c) => c.stream_status === "online") ?? null;
+  const playing = channels.find((c) => c.id === playingId) ?? null;
+
+  const stopSession = React.useCallback(() => {
+    const id = sessionRef.current;
+    if (id) {
+      api.post(`/playback/session/${id}/stop`, { errors: errorsRef.current, rebuffer_seconds: 0 }).catch(() => undefined);
+    }
+    sessionRef.current = null;
+    setSessionId(null);
+    setPlayingId(null);
+    setErrors(0);
+  }, []);
+
+  React.useEffect(() => () => stopSession(), [stopSession]);
+  React.useEffect(() => { stopSession(); }, [kind, stopSession]);
+
+  // heartbeat keeps live-viewer monitoring accurate and detects dead sessions
+  React.useEffect(() => {
+    if (!sessionId) return;
+    const tick = () => api.post(`/playback/session/${sessionId}/heartbeat`, { errors: 0, rebuffer_seconds: 0 }).catch(() => setErrors((n) => n + 1));
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(timer);
+  }, [sessionId]);
+
+  async function togglePlay(c: Channel) {
+    setMessage(null);
+    if (playingId === c.id) {
+      stopSession();
+      return;
+    }
+    if (!isAuthenticated()) {
+      setMessage({ ok: false, text: "Please sign in to watch live TBC streams and report playback errors." });
+      return;
+    }
+    stopSession();
+    try {
+      const res = await api.post<{ session_id: number }>("/playback/session/start", { channel_id: c.id, quality: "auto", country: "TZ" });
+      setSessionId(res.session_id);
+      setPlayingId(c.id);
+      setSelected(c.id);
+      setErrors(0);
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  }
 
   return (
     <div className="container" style={{ paddingTop: 28 }}>
@@ -26,6 +83,7 @@ export default function Live() {
       <p style={{ color: "var(--text-dim)", fontSize: 13, margin: "0 0 22px" }}>
         Channels go live only when an authorised TBC feed is configured and health-checked — no feeds are assumed.
       </p>
+      {message && <p className={message.ok ? "msg-ok" : "msg-err"}>{message.text}</p>}
       {data.loading && <Loading />}
       {data.error && <div className="center-msg">{data.error}</div>}
       {channels.length === 0 && !data.loading && <div className="center-msg">{t("noResults")}</div>}
@@ -51,8 +109,8 @@ export default function Live() {
             )}
             <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
               <button className="btn btn-sm btn-primary" disabled={c.stream_status !== "online"}
-                onClick={() => setSelected(c.id)}>
-                {c.kind === "radio" ? `▶ ${t("listen")}` : `▶ ${t("watch")}`}
+                onClick={() => togglePlay(c)}>
+                {playingId === c.id ? "■ Stop" : c.kind === "radio" ? `▶ ${t("listen")}` : `▶ ${t("watch")}`}
               </button>
               <button className="btn btn-sm btn-ghost" onClick={() => setSelected(c.id)}>{t("schedule")}</button>
             </div>
@@ -60,9 +118,12 @@ export default function Live() {
         ))}
       </div>
 
-      {active && active.stream_status === "online" && active.hls_url && (
-        <div className="player-frame" style={{ marginTop: 22 }}>
-          <video controls src={active.hls_url} style={{ width: "100%", height: "100%" }} />
+      {playing && playing.stream_status === "online" && playing.hls_url && (
+        <div style={{ marginTop: 22 }}>
+          <React.Suspense fallback={<Loading />}>
+            <HlsPlayer src={playing.hls_url} kind={playing.kind} onError={() => setErrors((n) => n + 1)} />
+          </React.Suspense>
+          {playing.kind === "radio" && <p className="player-note">Live radio stream — audio only. Monitoring reports {errors} error{errors === 1 ? "" : "s"} this session.</p>}
         </div>
       )}
 

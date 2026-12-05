@@ -24,7 +24,17 @@
 | full_name | String | |
 | is_active | Bool | Suspension flag; suspended users' refresh sessions are revoked |
 | is_staff | Bool | Staff portal admission gate (separate from permissions) |
+| mfa_enabled | Bool | Staff TOTP gate mirror; source of truth is `mfa_credentials` |
 | last_login_at | DateTime? | |
+
+## `mfa_credentials` (staff)
+
+| Column | Type | Notes |
+|---|---|---|
+| user_id | FK unique | One credential per staff account |
+| secret | String | Base32 TOTP secret; opaque to UI; production source should be KMS/secret-store |
+| enabled | Bool | False during enrolment; true only after confirming a valid code |
+| enrolled_at / last_used_at | DateTime? | |
 
 `user_roles` M2M → `roles` → `role_permissions` → `permissions` (35 permissions × 15 roles).
 `refresh_sessions`: hashed tokens, device label, `revoked_at`; rotation on refresh.
@@ -107,14 +117,19 @@ transaction and audits `payment.amount_mismatch`. Institutional/licensing manual
 
 ## `playback_sessions`, `watch_progress` (personal class)
 
-Session: user, device label, content, started/stopped, position_seconds, completed, error flags.
+Session: user, device label, content **or channel**, started/last_heartbeat/stopped, position_seconds, completed, error flags, rebuffer_seconds. Live concurrency counts rows with a heartbeat newer than 90 seconds.
 `watch_progress` backs Continue Watching. **Access rule:** viewers see only their own history; staff can
 see *aggregate* analytics but individual histories are restricted (NFR: privacy of viewing habits).
 
 ## `channels`
 
+`kind` TV/radio; seeded stations are TBC 1, TBC 2, TBC Safari, TBC Taifa, Bongo FM, TBC International.
 `stream_status` ∈ offline/online/error; **setting `hls_url` resets status to offline**; `POST
-/admin/channels/{id}/check-feed` performs a real HEAD probe before any `online` state. No feed is ever assumed.
+/admin/channels/{id}/check-feed` performs a real HTTP(S) probe and writes `channel_health_checks`; the public API reveals the HLS URL only when active+configured+healthy. `schedule_entries` mutations are audited and overlap-checked. No feed is ever assumed.
+
+## `channel_health_checks`
+
+append-only probe results: status, reason, latency_ms, HTTP status, checked_by, checked_at. Powers uptime reporting and paging thresholds; not exposed publicly.
 
 ## `audit_logs` (audit class, append-only, 7y retention)
 

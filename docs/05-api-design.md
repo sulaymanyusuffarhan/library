@@ -15,7 +15,10 @@
 | Method & path | Access | Purpose |
 |---|---|---|
 | POST `/auth/register` 🌐 | public | Create Public Viewer account (rate-limited, validated) |
-| POST `/auth/login` 🌐 | public | Email+password → access + refresh (session recorded, audited) |
+| POST `/auth/login` 🌐 | public | Email+password → access + refresh for viewers; staff roles receive an MFA challenge/enrolment response instead |
+| POST `/auth/mfa/challenge` 🌐 | MFA token | Exchange password-verified MFA challenge + TOTP for a session |
+| POST `/auth/mfa/enroll` 🌐 | MFA token | Start staff TOTP enrolment (returns otpauth URL) |
+| POST `/auth/mfa/enable` 🌐 | MFA token | Confirm TOTP, enable staff MFA, issue session |
 | POST `/auth/refresh` 🌐 | refresh token | Rotate refresh, issue new access |
 | POST `/auth/logout` | authenticated | Revoke current session |
 | GET `/auth/me` | authenticated | Profile, roles, permissions |
@@ -54,7 +57,7 @@ Every item response embeds:
 | Method & path | Access | Purpose |
 |---|---|---|
 | POST `/playback/token` 🔒 | user+device | Returns signed, time-limited token `{token, expires_at, playlist_url}` (HMAC-SHA256; binds user, device, asset, exp). Validated by media origin/edge. |
-| POST `/playback/session/start` · `/session/{id}/stop` 🔒 | user+device | Playback session analytics (quality, errors) |
+| POST `/playback/session/start` · `/session/{id}/heartbeat` · `/session/{id}/stop` 🔒 | user+device | Playback/live session analytics; heartbeats drive fresh-viewer monitoring |
 
 ## 4. Archive & content administration
 
@@ -104,8 +107,12 @@ Every item response embeds:
 | GET `/admin/dashboard` 🛡 `analytics.view` | | KPIs **computed from real rows only**: users, subscribers, free users, MRR, total/ads/PPV revenue, conversion rate, top programmes, top radio, avg watch time, stream failures, geo distribution, payment success/failure |
 | GET `/admin/analytics/viewing` 🛡 `analytics.view` | | Aggregated consumption (no personal histories) |
 | GET `/admin/audit-logs` 🛡 `audit.view` | | Filterable audit trail |
-| GET `/admin/channels` · POST/PATCH 🛡 `channel.manage` | | Live source management (activate only with authorised feed) |
-| POST `/admin/channels/{id}/schedule` 🛡 `channel.manage` | | EPG entries |
+| GET `/admin/channels/health` 🛡 `channel.manage` | | Live monitoring: status, 90-second heartbeat viewers, recent checks, availability |
+| GET/PATCH/DELETE `/admin/channels/{id}/schedule[/{entry_id}]` 🛡 `channel.manage` | | EPG list/edit/delete; mutations are audited and overlapping blocks are rejected |
+| GET `/admin/channels` · POST/PATCH 🛡 `channel.manage` | | Live source management (activate only with authorised feed; every probe persisted) |
+| POST `/admin/channels/{id}/check-feed` 🛡 `channel.manage` | | HTTP(S) feed probe; online only after a healthy response |
+| POST `/admin/channels/{id}/schedule` 🛡 `channel.manage` | | EPG entries; overlapping blocks rejected |
+| GET `/metrics` 🌐* | | Prometheus text format; disabled unless `METRICS_TOKEN`, then Bearer/X-Metrics-Token required |
 | GET `/health` 🌐 | | Liveness/readiness (DB, storage, ffmpeg availability) |
 
 ## 8. Cross-cutting rules

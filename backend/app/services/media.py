@@ -166,7 +166,7 @@ def probe_media(asset: MediaAsset) -> dict | None:
         local_path = storage.open_local(asset.storage_class, asset.object_key)
         cmd = [_tool(settings.FFPROBE_PATH, "ffprobe"),
                "-v", "error", "-print_format", "json", "-show_format", "-show_streams", local_path]
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)  # nosec B603 - argv list; ffprobe path from operator-controlled config
         if out.returncode != 0:
             return {"raw": {"probe_error": out.stderr[:500]}}
         data = json.loads(out.stdout)
@@ -285,6 +285,7 @@ def run_job(db: Session, job: TranscodeJob) -> TranscodeJob:
     storage = get_storage()
     src_path: str | None = None
     out_dir = tempfile.mkdtemp(prefix="tbcmax_")
+    settings = get_settings()
     try:
         src_path = storage.open_local(asset.storage_class, asset.object_key)
         if job.profile.startswith("hls_"):
@@ -332,7 +333,7 @@ def _run_hls(db: Session, settings, src: str, out_dir: str, profile: str, asset:
            "-c:a", "aac", "-b:a", "128k",
            "-hls_time", "6", "-hls_playlist_type", "vod",
            "-hls_segment_filename", os.path.join(out_dir, "seg_%04d.ts"), out]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)  # nosec B603 - argv list, no shell; inputs validated before enqueue
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr[-800:])
     key_base = f"hls/{asset.asset_uid}/{profile}"
@@ -348,7 +349,7 @@ def _run_audio(settings, src: str, out_dir: str, profile: str) -> None:
     out = os.path.join(out_dir, f"{profile}.mp3")
     cmd = [_tool(settings.FFMPEG_PATH, "ffmpeg"), "-y", "-i", src,
            "-c:a", "libmp3lame", "-b:a", f"{bitrate}k", out]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)  # nosec B603 - argv list, no shell; inputs validated before enqueue
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr[-800:])
 
@@ -360,7 +361,14 @@ def process_due_jobs(db: Session, limit: int = 10) -> int:
         job = claim_next_job(db)
         if job is None:
             break
-        run_job(db, job)
+        try:
+            run_job(db, job)
+        except Exception as exc:  # noqa: BLE001 - a worker tick must not die on one bad job
+            db.rollback()
+            job = db.get(TranscodeJob, job.id)
+            if job is not None:
+                job.status, job.error, job.finished_at = "failed", str(exc)[:1000], utcnow()
+                db.commit()
         processed += 1
     return processed
 

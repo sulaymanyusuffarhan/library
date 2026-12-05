@@ -11,19 +11,58 @@ export default function Auth({ mode }: { mode: "login" | "register" }) {
   const [fullName, setFullName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaMode, setMfaMode] = useState<"challenge" | "enroll" | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [otpauthUrl, setOtpauthUrl] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
       const res = mode === "login"
-        ? await api.post<{ access_token: string; refresh_token: string }>("/auth/login", { email, password })
+        ? await api.post<any>("/auth/login", { email, password })
         : await api.post<{ access_token: string; refresh_token: string }>("/auth/register", { email, password, full_name: fullName });
+      if (res.mfa_enrollment_required) {
+        const enrol = await api.post<{ otpauth_url: string }>("/auth/mfa/enroll", { mfa_token: res.mfa_token });
+        setMfaToken(res.mfa_token); setMfaMode("enroll"); setOtpauthUrl(enrol.otpauth_url); return;
+      }
+      if (res.mfa_required) { setMfaToken(res.mfa_token); setMfaMode("challenge"); return; }
       setTokens(res.access_token, res.refresh_token);
       nav("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally { setBusy(false); }
+  }
+
+  async function completeMfa(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mfaToken || !/^[0-9]{6}$/.test(totpCode)) { setError("Enter the 6-digit authenticator code."); return; }
+    setBusy(true); setError(null);
+    try {
+      const path = mfaMode === "enroll" ? "/auth/mfa/enable" : "/auth/mfa/challenge";
+      const res = await api.post<{ access_token: string; refresh_token: string }>(path, { mfa_token: mfaToken, totp_code: totpCode });
+      setTokens(res.access_token, res.refresh_token);
+      nav("/");
+    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    finally { setBusy(false); }
+  }
+
+  if (mfaMode) {
+    return (
+      <div className="auth-card">
+        <h1>{mfaMode === "enroll" ? "Set up MFA" : "Authenticator code"}</h1>
+        <p className="sub">Staff accounts must complete MFA before a session is issued.</p>
+        {mfaMode === "enroll" && otpauthUrl && <div className="notice" style={{ wordBreak: "break-all" }}>Add this otpauth:// URL to an authenticator app, then enter the 6-digit code below.<br /><code>{otpauthUrl}</code></div>}
+        <form onSubmit={completeMfa}>
+          <div className="field"><label htmlFor="totp">Authenticator code</label>
+            <input id="totp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required value={totpCode} onChange={(e) => setTotpCode(e.target.value)} autoComplete="one-time-code" />
+          </div>
+          {error && <div className="form-error">{error}</div>}
+          <button className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy}>{busy ? "Verifying…" : "Verify & continue"}</button>
+        </form>
+      </div>
+    );
   }
 
   return (

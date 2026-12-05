@@ -77,3 +77,15 @@ pg_restore --clean --if-exists -d tbcmax /backup/pg/latest/base.tar
 | Site failover exercise | Semi-annually | Sign-off from TBC ops + e-GA observer if required |
 
 Drill results are recorded with measured RPO/RTO — no target is claimed as "achieved" without a dated drill.
+
+### Development rehearsal completed (2026-12-05)
+
+`python scripts/backup_restore.py backup --database-url sqlite:///./data/dev.db --dest-dir ./data/backups`
+then `restore` into a disposable target verified with `integrity_check` and SHA-256 manifest comparison:
+
+- Source `data/backups/tbcmax-dev-20261205T013920Z.db` (SHA-256 `bd8efa7e…`)
+- Post-migration drill backup `/tmp/tbcmax-dr-drill/tbcmax-dev-20261205T013950Z.db` (SHA-256 `fa8331d2…`)
+- Restored copy passed `PRAGMA integrity_check=ok` and manifest hash comparison
+- Refusal cases exercised: production-like URLs rejected; non-empty target protected
+
+This is a development rehearsal only. Production RPO/RTO remains **unmeasured** until the hosted PostgreSQL/MinIO environment exists and a witnessed restore is signed (see docs/27, docs/28).

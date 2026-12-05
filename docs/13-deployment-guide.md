@@ -64,5 +64,9 @@ All secrets via environment (`.env` or approved secret store) — see
 ## Phase gates
 
 Per [docs/06](06-development-roadmap.md), no phase is "complete" until its acceptance tests pass in the
-target environment. Phase 6 (production readiness) includes load tests, restore drills, MFA rollout, and
-e-GA evidence collection.
+target environment. Phase 6 (production readiness) requires: load tests, restore drills witnessed in
+production, staff MFA rollout verification, e-GA evidence collection, independent security assessment, and
+the signed deployment approval pack ([docs/28](28-production-deployment-approval-pack.md)).
+
+Do not deploy from this repository's development state. `APP_ENV=production` prerequisites (HTTPS-only
+origins, PostgreSQL, object storage, secret store, observability, feeds, payments) are enumerated in docs/15 and docs/28; the `production_preflight.py` tool can check the local technical prerequisites but cannot grant approval.

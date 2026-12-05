@@ -6,12 +6,17 @@
 - No invented figures: alert thresholds derive from measured baselines, never from guesses.
 - Monitoring data is operational-class (90-day retention) unless it contains audit content.
 
-## Health endpoint
+## Health endpoint and metrics
 
 `GET /api/v1/health` → `{"status": "ok", "env", "database": true, "storage": true, "ffmpeg": false, "version"}`
 
 Watch: `database`, `storage`, `ffmpeg` booleans and `env`. `ffmpeg=false` is expected in environments
-without FFmpeg (media jobs park as `blocked` rather than failing silently).
+without FFmpeg (media jobs park as `blocked`/`failed` rather than silently succeeding).
+
+`GET /metrics` exports Prometheus text format and is disabled unless `METRICS_TOKEN` is set. When enabled,
+callers must pass `Authorization: Bearer <token>` or `X-Metrics-Token: <token>`; comparison is constant-time.
+Exported: build/env, database up, channels by kind/status, live sessions active. No secrets, viewer data or
+customer PII are exported.
 
 ## What to alert on
 
@@ -25,14 +30,17 @@ without FFmpeg (media jobs park as `blocked` rather than failing silently).
 | Stuck transactions >24 h | `GET /billing/reconciliation` | Count > 0 for 2 consecutive checks | High |
 | Media jobs `blocked` backlog | `media_jobs` | Age > 24 h | Medium |
 | Storage capacity | Object storage metrics | >75% of contracted capacity | Medium; >90% High |
-| Channel feed down | `channels.stream_status` + check-feed history | Any online channel → error | High (live events) |
+| Channel feed down / probe error | `channels.stream_status` + `channel_health_checks` | Any online channel → error; 2 consecutive errors | High (live events) |
+| Live viewer count drops to zero | `tbcmax_live_sessions_active` / admin health panel | Unexpected drop on a watched channel | High |
+| EPG gap | `schedule_entries` | >15 min gap for an online channel | Medium |
 | DB replication lag | PostgreSQL | > 60 s | High |
 | Backup verification failure | Nightly job | Any | Critical (DR risk) |
 | Login rate anomalies | Rate limiter | 3× baseline | Medium (possible attack) |
 
 ## Dashboards to build in the ops environment
 
-1. **Service health** — request rate, 5xx rate, p95 latency, health probe.
+1. **Live broadcast** — feed status per channel, check latency/http_status, EPG coverage, live sessions, ffmpeg/player errors.
+2. **Service health** — request rate, 5xx rate, p95 latency, health probe, metrics-token failures (403 spikes).
 2. **Revenue integrity** — transaction states, callback success, reconciliation queue, MRR trend
    (from recorded data only).
 3. **Media pipeline** — job queue depth, blocked jobs, renditions per profile, egress (cache hit ratio).
@@ -51,7 +59,7 @@ without FFmpeg (media jobs park as `blocked` rather than failing silently).
 |---|---|
 | Database restore / PITR | [docs/16](16-backup-dr-manual.md) |
 | Payment stuck/mismatch | [docs/22](22-payment-integration-guide.md) |
-| Live channel offline | [docs/18](18-admin-manual.md) — channel operations |
+| Live channel offline | [docs/29](29-live-broadcasting-runbook.md) — feed probe/rollback procedure |
 | Capacity scaling decisions | [docs/17](17-infrastructure-capacity-plan.md) |
 
 ## Pre-production monitoring checklist (Phase 6)

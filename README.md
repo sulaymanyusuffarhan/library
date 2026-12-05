@@ -33,7 +33,7 @@ single FastAPI backend with a shared PostgreSQL schema:
 | # | Document | Covers |
 |---|---|---|
 | 01 | [Product Requirements](docs/01-product-requirements.md) | PRD, personas, requirement IDs, acceptance criteria |
-| 02 | [Architecture Decision Records](docs/02-architecture-decision-records.md) | ADR-001…012 |
+| 02 | [Architecture Decision Records](docs/02-architecture-decision-records.md) | ADR-001…014 |
 | 03 | [System Architecture](docs/03-system-architecture.md) | Diagrams, zones, playback sequence, capacity model |
 | 04 | [Database Schema](docs/04-database-schema.md) | ERD, table catalogue, retention classes |
 | 05 | [API Design](docs/05-api-design.md) | Full `/api/v1` contract, error envelope, pagination |
@@ -56,6 +56,11 @@ single FastAPI backend with a shared PostgreSQL schema:
 | 22 | [Payment Integration Guide](docs/22-payment-integration-guide.md) | Adapter surface + activation requirements |
 | 23 | [Testing & Test Reports](docs/23-test-reports.md) | How to run; latest results |
 | 24 | [Monitoring & Alerting Guide](docs/24-monitoring-guide.md) | What to watch, when to page |
+| 25 | [Security Assessment & Remediation](docs/25-security-assessment-and-remediation.md) | Dev-stack assessment; production gate pending |
+| 26 | [Performance Testing Report](docs/26-performance-testing-report.md) | Smoke load results + staging ramp requirements |
+| 27 | [Disaster Recovery Drill Report](docs/27-disaster-recovery-drill-report.md) | Backup/restore rehearsal evidence |
+| 28 | [Production Deployment Approval Pack](docs/28-production-deployment-approval-pack.md) | Human decision pack; approval not granted |
+| 29 | [Live Broadcasting Runbook](docs/29-live-broadcasting-runbook.md) | Feed probes, EPG, alert thresholds, sign-off gates |
 
 ## Quick start (development)
 
@@ -87,12 +92,23 @@ only — never real TBC content, feeds or credentials.
 cd backend && ../.venv/bin/python -m pytest tests/ -q
 ```
 
-The suite (79 tests) covers authentication lifecycle, RBAC least privilege, the rights/publication gate,
+The suite (**102 tests**) covers authentication lifecycle, RBAC least privilege, the rights/publication gate,
 catalogue visibility, server-side entitlements + signed tokens + device limits, media integrity and
-no-upscaling, billing idempotency and callback safety, ad targeting/budget, audit coverage, and
-dashboard truthfulness. See [docs/23](docs/23-test-reports.md).
+no-upscaling, billing idempotency and callback safety, ad targeting/budget, audit coverage, dashboard
+truthfulness, staff MFA, live broadcast monitoring/EPG, backup/restore rehearsal and Part N acceptance.
+See [docs/23](docs/23-test-reports.md).
 
 ## Licence & provenance
 
 Internal TBC MAX build. The visual identity is an original design; supplied reference screenshots were used
 for layout inspiration only — no third-party logos, artwork or copyrighted assets are included.
+
+
+## Honest status
+
+Phases 1–4 are implemented and tested in the development stack. Phase 5 (live broadcasting) is
+implemented and tested, but **cannot be accepted live until TBC Broadcast Ops supplies authorised feed
+URLs and a check passes**. Phase 6 (production readiness) has engineering evidence (security scans, smoke
+load tests, backup rehearsal, documentation), but **deployment is not approved** — see
+[docs/28](docs/28-production-deployment-approval-pack.md). No production
+availability, audience, durability, revenue or deployment claim is made by this repository.

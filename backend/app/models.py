@@ -74,6 +74,19 @@ class TimestampMixin:
 
 
 # ---------------------------------------------------------------- identity
+class MfaCredential(Base, TimestampMixin):
+    """Single TOTP credential per user. Secrets are stored encrypted at rest in
+    production via the platform secret-store pattern; here they are opaque to
+    the API after enrolment and never returned by user-facing serializers."""
+    __tablename__ = "mfa_credentials"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True, nullable=False)
+    secret: Mapped[str] = mapped_column(String(64), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    enrolled_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class User(Base, TimestampMixin):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -395,6 +408,20 @@ class Channel(Base, TimestampMixin):
     last_checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ChannelHealthCheck(Base):
+    """Append-only live-feed monitoring record. Online is never inferred from
+    configuration alone — every status transition is backed by a check row."""
+    __tablename__ = "channel_health_checks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), index=True, nullable=False)  # offline|online|error
+    reason: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    checked_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+
+
 class ScheduleEntry(Base):
     __tablename__ = "schedule_entries"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -589,6 +616,7 @@ class PlaybackSession(Base):
     device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
     quality: Mapped[str] = mapped_column(String(20), default="", nullable=False)
     started_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    last_heartbeat_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     ended_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     errors: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     rebuffer_seconds: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)

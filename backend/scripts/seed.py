@@ -29,7 +29,7 @@ from app.models import (Channel, Collection, ContentItem, ContentContributor, Co
 from app.rbac import PERMISSIONS, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS  # noqa: E402
 from app.security import hash_password  # noqa: E402
 
-DEMO_PASSWORD_ENV = "TBMAX_SEED_PASSWORD"
+DEMO_PASSWORD_ENV = "TBMAX_SEED_PASSWORD"  # nosec B105 - environment variable name, not a password
 
 
 def main() -> None:
@@ -98,19 +98,33 @@ def main() -> None:
                            device_limit=devices, entitlements=entitlements, is_active=True))
     db.commit()
 
-    # ---- channels (spec Part E: never assumed live — no feed configured) ----
+    # ---- channels (the six public stations listed by TBC; feeds are NEVER assumed) ----
     channels = [
-        ("tbc1", "TBC 1", "tv", "Main national channel."),
-        ("tbc2", "TBC 2", "tv", "Second national channel."),
-        ("tbc-taifa", "TBC Taifa", "tv", "National unity channel (where applicable)."),
-        ("radio-tbc", "TBC Radio", "radio", "National radio station."),
-        ("radio-ready", "Radio TBC — Development Station", "radio", "Dev fixture station (no feed)."),
+        ("tbc1", "TBC 1", "tv", "TBC 1 — listed by TBC in the public station directory."),
+        ("tbc2", "TBC 2", "tv", "TBC 2 — listed by TBC in the public station directory."),
+        ("safari", "TBC Safari", "tv", "TBC Safari — listed by TBC in the public station directory."),
+        ("tbc-taifa", "TBC Taifa", "tv", "TBC Taifa — listed by TBC in the public station directory."),
+        ("bongofm", "Bongo FM", "radio", "Bongo FM — listed by TBC in the public station directory."),
+        ("tbcintl", "TBC International", "tv", "TBC International — listed by TBC in the public station directory."),
     ]
+    official_slugs = {slug for slug, _, _, _ in channels}
     for slug, name, kind, desc in channels:
-        if not db.execute(select(Channel).where(Channel.slug == slug)).scalars().first():
-            db.add(Channel(name=name, slug=slug, kind=kind, description=desc + " [no authorised feed configured — offline]",
-                           is_active=True, hls_url="", stream_status="offline",
+        ch = db.execute(select(Channel).where(Channel.slug == slug)).scalars().first()
+        desc = desc + " Authorised feed not configured — offline."
+        if ch is None:
+            db.add(Channel(name=name, slug=slug, kind=kind, description=desc, is_active=True,
+                           hls_url="", stream_status="offline",
                            audio_bitrates=[64, 128, 192] if kind == "radio" else []))
+        else:
+            ch.name, ch.kind, ch.description, ch.is_active = name, kind, desc, True
+            ch.audio_bitrates = [64, 128, 192] if kind == "radio" else []
+            if not ch.hls_url:
+                ch.stream_status = "offline"
+    # Retire older development fixture stations so public lists match the TBC directory.
+    for ch in db.execute(select(Channel).where(Channel.slug.notin_(official_slugs))).scalars().all():
+        ch.is_active = False
+        if "development" not in ch.description.lower() and "listed by TBC" not in ch.description:
+            ch.description = "[Retired development fixture] " + ch.description
     db.commit()
 
     # ---- collections (synthetic, clearly marked) ----

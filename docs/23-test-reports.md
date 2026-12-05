@@ -1,5 +1,3 @@
-# 23 — Testing & Test Reports
-
 ## How to run
 
 ```bash
@@ -8,12 +6,12 @@ cd backend
 ```
 
 Frontends: `npm run build` in `web/` and `admin/` runs TypeScript strict-mode checks plus the Vite build —
-type errors fail the build.
+type errors fail the build. `npm run test:layout` in `web/` runs responsive-layout contract tests.
 
 ## Latest run (this build)
 
-**79 passed, 2 warnings in ~33 s** — backend suite green at commit time of this document. Warnings are
-third-party (httpx/starlette deprecation notices), not application code.
+**102 passed in ~42 s** — backend suite green on 2026-12-05 with the Phase 5/6 test set. Frontend builds green;
+`npm run test:layout` passes; web/admin `npm audit` reports 0 vulnerabilities after Vite 8.4.1.
 
 ## Test modules and what they prove
 
@@ -29,6 +27,11 @@ third-party (httpx/starlette deprecation notices), not application code.
 | `test_ads.py` | Advertising | Targeting (category) honoured; untargeted slots return no campaign; budget exhaustion auto-pauses; schedule windows; spend accrual |
 | `test_ops_audit_dashboard.py` | Audit & truthfulness | Publish/advance/rights-change/refund/suspend all audited; dashboard KPIs match recorded rows; fresh system returns zeros (no invented figures) |
 | `test_smoke.py` | Error envelopes | `/health`; 404/403/422 envelope shape; pagination shape; docs disabled in production config |
+| `test_live_broadcast.py` | Live broadcasting | Feed probe persists health; failures fail closed; EPG create/edit/delete/overlap; live sessions and 90-second freshness; offline channels hide HLS URLs |
+| `test_mfa.py` | Staff MFA | TOTP enrolment, challenge success/failure, privileged-role enforcement, no session before MFA |
+| `test_backup_restore.py` | Backup/restore | Backup → restore → SHA-256/integrity check; refuses production URLs; target-protection |
+| `test_part_n_acceptance.py` | Part N acceptance | Auth/RBAC/rights/publication/media/payments/ads/analytics/Audit-trail/direct-API isolation/media-URL guessing negatives |
+| `web/tests/layout.spec.mjs` | Mobile/desktop layout | CSS invariants (breakpoints, `overflow-x`, auto-fill grids, sidebar wrapping); optional `LAYOUT_E2E=1` browser run when system Chromium libraries exist |
 
 ## Test environment discipline
 
@@ -41,11 +44,12 @@ third-party (httpx/starlette deprecation notices), not application code.
 
 | Gap | Why | Plan |
 |---|---|---|
-| No load testing yet | No declared concurrency exists | Phase 6 gate ([docs/17](17-infrastructure-capacity-plan.md)) |
-| No restore drills yet | Hosting not contracted | Phase 6 ([docs/16](16-backup-dr-manual.md)) |
+| Load testing is smoke-scale only | 2 vCPU sandbox, no production-like infrastructure | Staging ramp 500→10,000 concurrent viewers; see [docs/26](26-performance-testing-report.md) |
+| Live HLS playback unverified end-to-end | Authorised feeds not yet supplied | Broadcast Ops supplies feeds; verify player/ABR/failover; see [docs/29](29-live-broadcasting-runbook.md) |
+| Backup drill not witnessed in production | Hosting not contracted | Production DR rehearsal; [docs/27](27-disaster-recovery-drill-report.md) |
 | Real payment providers untested | Credentials not issued | Adapter + checklist ([docs/22](22-payment-integration-guide.md)) |
-| FFmpeg pipeline untested end-to-end | FFmpeg not installed in dev sandbox | Tests assert `blocked` parking; run pipeline tests where FFmpeg exists |
-| E2E browser tests absent | Scope decision | API-level coverage + frontend type-check/build gates |
+| FFmpeg pipeline untested end-to-end | FFmpeg not installed in dev sandbox | Tests assert `blocked`/`failed` parking; run pipeline tests where FFmpeg exists |
+| Browser E2E limited | System Chromium missing in sandbox | `LAYOUT_E2E=1 web/tests/layout.spec.mjs` where nspr/nss/alsa libraries exist; static contract passes everywhere |
 
 ## Reporting rules
 

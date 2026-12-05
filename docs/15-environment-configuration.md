@@ -36,6 +36,8 @@ refuse unsafe configurations.
 | `ACCESS_TOKEN_TTL_MINUTES` | 30 | Short-lived JWTs |
 | `REFRESH_TOKEN_TTL_DAYS` | 7 | Hashed at rest, rotated |
 | `PLAYBACK_SECRET` | — | **Required in production**; HMAC key for signed playback tokens |
+| `MFA_ENFORCE_FOR_PRIVILEGED` | `true` | Staff TOTP enrolment/challenge before sessions; never disable in production |
+| `METRICS_TOKEN` | — | Optional; when set, enables `/metrics` behind Bearer/X-Metrics-Token auth; leave blank to disable |
 
 ## Media & jobs
 
